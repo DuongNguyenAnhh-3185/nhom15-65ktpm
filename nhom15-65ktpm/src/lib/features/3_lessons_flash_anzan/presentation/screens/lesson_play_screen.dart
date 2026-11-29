@@ -16,6 +16,7 @@ import 'package:soroban_kids_app/features/question_generator/domain/question_gen
 import 'package:soroban_kids_app/injection_container.dart';
 import 'package:soroban_kids_app/shared/entities/attempt_log.dart';
 import 'package:soroban_kids_app/shared/entities/soroban_question.dart';
+import 'package:soroban_kids_app/shared/widgets/panda_mascot.dart';
 
 /// Arithmetic practice for basic and friend-rule levels with AI Voice & Adaptive Learning.
 class LessonPlayScreen extends StatefulWidget {
@@ -384,6 +385,67 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
     setState(_loadQuestion);
   }
 
+  void _speakQuestionPrompt({
+    required int firstOperand,
+    required int secondOperand,
+    required bool isAddition,
+  }) {
+    final actionHint = isAddition
+        ? 'Bắt đầu từ $firstOperand rồi xòe thêm $secondOperand nhé!'
+        : 'Bắt đầu từ $firstOperand rồi gập bớt $secondOperand nhé!';
+    _audioService.speak(
+      '${_question.spokenExpression} bằng bao nhiêu? $actionHint',
+    );
+  }
+
+  PandaExpression get _pandaExpression {
+    if (_answeredCorrectly) return PandaExpression.celebrating;
+    if (_hasCheckedAnswer && !_answeredCorrectly) {
+      return PandaExpression.encouraging;
+    }
+    return PandaExpression.happy;
+  }
+
+  Widget _buildStarProgressBar() {
+    const totalStars = 10;
+    final currentStar = ((_questionNumber - 1) % totalStars) + 1;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppColors.accentOrange.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ...List.generate(totalStars, (index) {
+            final filled = index < currentStar;
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 1),
+              child: Icon(
+                filled ? Icons.star_rounded : Icons.star_outline_rounded,
+                size: 16,
+                color: filled ? AppColors.accentOrange : Colors.grey.shade400,
+              ),
+            );
+          }),
+          const SizedBox(width: 6),
+          Text(
+            '$currentStar/$totalStars',
+            style: const TextStyle(
+              color: AppColors.accentOrange,
+              fontWeight: FontWeight.w900,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final firstOperand = _question.operands[0];
@@ -419,98 +481,162 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
         ),
         body: Stack(
           children: [
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: _PlayfulSkyBackground(),
+              ),
+            ),
             SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final handBoardHeight =
-                      (constraints.maxHeight * 0.35)
-                          .clamp(160.0, 240.0)
+                      (constraints.maxHeight * 0.48)
+                          .clamp(240.0, 360.0)
                           .toDouble();
 
                   return SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Center(
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 700),
+                        constraints: const BoxConstraints(maxWidth: 740),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
+                                horizontal: 16,
                               ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              child: Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 8,
+                                runSpacing: 6,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primary
-                                          .withValues(alpha: 0.15),
-                                      borderRadius:
-                                          BorderRadius.circular(16),
-                                    ),
-                                    child: Text(
-                                      'Câu số $_questionNumber',
-                                      style: const TextStyle(
-                                        color: AppColors.primary,
-                                        fontWeight: FontWeight.w800,
+                                  _buildStarProgressBar(),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.85),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Text(
+                                          _isLevel2 ? 'Khó hơn' : 'Cơ bản',
+                                          style: const TextStyle(
+                                            color: AppColors.textLight,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                  Text(
-                                    _isLevel2 ? 'Khó hơn' : 'Cơ bản',
-                                    style: const TextStyle(
-                                      color: AppColors.textLight,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                      if (!_answeredCorrectly) ...[
+                                        const SizedBox(width: 4),
+                                        Opacity(
+                                          opacity: 0.65,
+                                          child: TextButton.icon(
+                                            onPressed: _skipQuestion,
+                                            style: TextButton.styleFrom(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 8,
+                                                vertical: 4,
+                                              ),
+                                              minimumSize: const Size(0, 32),
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              foregroundColor:
+                                                  AppColors.textLight,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.skip_next_rounded,
+                                              size: 16,
+                                            ),
+                                            label: const Text(
+                                              'Bỏ qua',
+                                              style: TextStyle(fontSize: 12),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
                                 ],
                               ),
                             ),
-                            const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 6,
-                              ),
-                              child: Text(
-                                'Bé hãy gảy ngón tay hoặc bấm Micro để nói đáp án nhé!',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: AppColors.textDark,
-                                  fontSize: 17,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
+                            const SizedBox(height: 6),
                             Container(
                               margin: const EdgeInsets.symmetric(
                                 horizontal: 20,
                                 vertical: 6,
                               ),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 28,
+                                horizontal: 20,
                                 vertical: 12,
                               ),
                               decoration: BoxDecoration(
                                 color: Colors.white,
-                                borderRadius: BorderRadius.circular(24),
+                                borderRadius: BorderRadius.circular(28),
                                 border: Border.all(
                                   color: AppColors.secondary,
-                                  width: 2,
+                                  width: 2.5,
                                 ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: AppColors.primary
+                                        .withValues(alpha: 0.08),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
                               ),
-                              child: Text(
-                                '${_question.formulaExpression} = ?',
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 36,
-                                  fontWeight: FontWeight.w900,
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '${_question.formulaExpression} = ?',
+                                      style: const TextStyle(
+                                        color: AppColors.primary,
+                                        fontSize: 36,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Tooltip(
+                                    message: 'Nghe đọc đề bài',
+                                    child: Material(
+                                      color: AppColors.primary,
+                                      shape: const CircleBorder(),
+                                      elevation: 3,
+                                      child: InkWell(
+                                        customBorder: const CircleBorder(),
+                                        onTap: () => _speakQuestionPrompt(
+                                          firstOperand: firstOperand,
+                                          secondOperand: secondOperand,
+                                          isAddition: isAddition,
+                                        ),
+                                        child: const SizedBox(
+                                          width: 56,
+                                          height: 56,
+                                          child: Icon(
+                                            Icons.volume_up_rounded,
+                                            color: Colors.white,
+                                            size: 30,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             if (_isLevel2)
@@ -519,21 +645,6 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
                                   horizontal: 20,
                                 ),
                                 child: _buildHintSection(secondOperand),
-                              ),
-                            if (!_isLevel2)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                ),
-                                child: Text(
-                                  isAddition
-                                      ? 'Bắt đầu từ $firstOperand rồi xòe thêm $secondOperand nhé.'
-                                      : 'Bắt đầu từ $firstOperand rồi gập bớt $secondOperand nhé.',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    color: AppColors.textLight,
-                                  ),
-                                ),
                               ),
                             Padding(
                               padding: const EdgeInsets.symmetric(
@@ -609,59 +720,36 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
                                 16,
                                 20,
                               ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: FilledButton.icon(
-                                      onPressed: _answeredCorrectly
-                                          ? _nextQuestion
-                                          : !_hasCheckedAnswer
-                                              ? () => _checkAnswer()
-                                              : _tryAgain,
-                                      icon: Icon(
-                                        _answeredCorrectly
-                                            ? Icons.arrow_forward_rounded
-                                            : !_hasCheckedAnswer
-                                                ? Icons.check_rounded
-                                                : Icons.refresh_rounded,
-                                      ),
-                                      label: Text(
-                                        _answeredCorrectly
-                                            ? 'CÂU TIẾP THEO'
-                                            : !_hasCheckedAnswer
-                                                ? 'KIỂM TRA BÀN TAY'
-                                                : 'THỬ LẠI',
-                                      ),
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor:
-                                            AppColors.secondary,
-                                        foregroundColor:
-                                            AppColors.onSecondary,
-                                        padding:
-                                            const EdgeInsets.symmetric(
-                                          vertical: 17,
-                                        ),
-                                      ),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: _answeredCorrectly
+                                      ? _nextQuestion
+                                      : !_hasCheckedAnswer
+                                          ? () => _checkAnswer()
+                                          : _tryAgain,
+                                  icon: Icon(
+                                    _answeredCorrectly
+                                        ? Icons.arrow_forward_rounded
+                                        : !_hasCheckedAnswer
+                                            ? Icons.check_rounded
+                                            : Icons.refresh_rounded,
+                                  ),
+                                  label: Text(
+                                    _answeredCorrectly
+                                        ? 'CÂU TIẾP THEO'
+                                        : !_hasCheckedAnswer
+                                            ? 'KIỂM TRA BÀN TAY'
+                                            : 'THỬ LẠI',
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.secondary,
+                                    foregroundColor: AppColors.onSecondary,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 17,
                                     ),
                                   ),
-                                  if (!_answeredCorrectly) ...[
-                                    const SizedBox(width: 10),
-                                    OutlinedButton.icon(
-                                      onPressed: _skipQuestion,
-                                      icon: const Icon(
-                                        Icons.skip_next_rounded,
-                                      ),
-                                      label: const Text('BỎ QUA'),
-                                      style: OutlinedButton.styleFrom(
-                                        padding:
-                                            const EdgeInsets.symmetric(
-                                          horizontal: 14,
-                                          vertical: 16,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
+                                ),
                               ),
                             ),
                           ],
@@ -670,6 +758,39 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
                     ),
                   );
                 },
+              ),
+            ),
+            Positioned(
+              right: 12,
+              bottom: 84,
+              child: GestureDetector(
+                onTap: () => _speakQuestionPrompt(
+                  firstOperand: firstOperand,
+                  secondOperand: secondOperand,
+                  isAddition: isAddition,
+                ),
+                child: AnimatedScale(
+                  scale: _answeredCorrectly ? 1.15 : 1.0,
+                  duration: const Duration(milliseconds: 250),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: PandaMascot(
+                      expression: _pandaExpression,
+                      size: 56,
+                    ),
+                  ),
+                ),
               ),
             ),
             Positioned.fill(
@@ -978,4 +1099,68 @@ class _ConfettiPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _ConfettiPainter oldDelegate) =>
       oldDelegate.progress != progress;
+}
+
+class _PlayfulSkyBackground extends StatelessWidget {
+  const _PlayfulSkyBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFE7F5FF),
+            Color(0xFFF6FBFF),
+            Color(0xFFEFF9EE),
+          ],
+        ),
+      ),
+      child: CustomPaint(
+        painter: _SkyScenePainter(),
+        child: const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
+class _SkyScenePainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cloudPaint = Paint()..color = Colors.white.withValues(alpha: 0.78);
+    _drawCloud(canvas, Offset(size.width * 0.16, size.height * 0.12), 26, cloudPaint);
+    _drawCloud(canvas, Offset(size.width * 0.82, size.height * 0.16), 32, cloudPaint);
+    _drawCloud(canvas, Offset(size.width * 0.52, size.height * 0.08), 20, cloudPaint);
+
+    final hillPaint = Paint()..color = const Color(0xFFD8F3DC).withValues(alpha: 0.65);
+    final hillPath = Path()
+      ..moveTo(0, size.height * 0.86)
+      ..quadraticBezierTo(
+        size.width * 0.28,
+        size.height * 0.78,
+        size.width * 0.58,
+        size.height * 0.86,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.82,
+        size.height * 0.92,
+        size.width,
+        size.height * 0.84,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(hillPath, hillPaint);
+  }
+
+  void _drawCloud(Canvas canvas, Offset center, double radius, Paint paint) {
+    canvas.drawCircle(center, radius, paint);
+    canvas.drawCircle(center + Offset(-radius * 0.75, radius * 0.18), radius * 0.72, paint);
+    canvas.drawCircle(center + Offset(radius * 0.78, radius * 0.2), radius * 0.68, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
