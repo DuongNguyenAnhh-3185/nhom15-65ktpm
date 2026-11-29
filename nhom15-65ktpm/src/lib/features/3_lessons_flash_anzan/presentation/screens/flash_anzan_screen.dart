@@ -7,7 +7,7 @@ import 'package:soroban_kids_app/core/services/audio_service.dart';
 import 'package:soroban_kids_app/core/services/gamification_service.dart';
 import 'package:soroban_kids_app/core/services/storage_service.dart';
 import 'package:soroban_kids_app/features/2_gamification_parent/presentation/widgets/badge_unlock_dialog.dart';
-import 'package:soroban_kids_app/features/4_ai_voice_tutor/domain/engine/adaptive_tutor_engine.dart';
+import 'package:soroban_kids_app/features/3_lessons_flash_anzan/domain/flash_anzan_progression.dart';
 import 'package:soroban_kids_app/features/4_ai_voice_tutor/presentation/widgets/voice_answer_mic_button.dart';
 import 'package:soroban_kids_app/features/question_generator/domain/question_generator.dart';
 import 'package:soroban_kids_app/injection_container.dart';
@@ -59,7 +59,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
 
   FlashState _state = FlashState.idle;
   int _flashSpeedMs = 2500; // Tốc độ khởi đầu thân thiện với trẻ nhỏ.
-  late final AdaptiveLearningEngine _adaptiveEngine;
+  FlashAnzanProgression _progression = FlashAnzanProgression();
   List<int> _numbers = [];
   List<_FlashStep> _flashSteps = [];
   int _currentIndex = 0;
@@ -81,11 +81,6 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
   @override
   void initState() {
     super.initState();
-    _adaptiveEngine = AdaptiveLearningEngine(
-      initialState: AdaptiveState(
-        flashDurationMs: _flashSpeedMs,
-      ),
-    );
     _loadProfileSettings();
   }
 
@@ -99,15 +94,13 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
   Future<void> _loadProfileSettings() async {
     final profile = await _storageService.getChildProfile();
     if (!mounted) return;
-    final flashLevel = profile.flashAnzanLevel.clamp(1, 3).toInt();
-    final minimumSpeed = flashLevel >= 3 ? 1000 : 2000;
-    final flashSpeed = profile.flashSpeedMs.clamp(minimumSpeed, 2500).toInt();
+    final progression = FlashAnzanProgression(
+      initialLevel: profile.flashAnzanLevel,
+      initialXp: profile.flashAnzanXp,
+    );
     setState(() {
-      _flashSpeedMs = flashSpeed;
-      _adaptiveEngine.updateConfig(
-        difficulty: flashLevel,
-        flashDurationMs: flashSpeed,
-      );
+      _progression = progression;
+      _flashSpeedMs = progression.flashSpeedMs;
     });
   }
 
@@ -116,7 +109,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
     final token = ++_sessionToken;
     final question = _questionGenerator.generateForLevel(
       QuestionLevel.flashAnzan,
-      flashTermCount: 3,
+      flashTermCount: _progression.termCount,
       flashSpeedMs: _flashSpeedMs,
     );
 
@@ -243,7 +236,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
           'Đáp án chính xác là $_expectedAnswer bé nhé!');
     }
 
-    final currentFlashLevel = _adaptiveEngine.state.currentDifficulty;
+    final currentFlashLevel = _progression.currentLevel;
 
     // 1. Lưu bản ghi
     final log = AttemptLog(
@@ -271,78 +264,31 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
       BadgeUnlockDialog.show(context, gamificationResult.newlyUnlockedBadges);
     }
 
-    // 3. Gia sư thích ứng điều chỉnh tốc độ Flash Anzan theo cửa sổ trượt
-    final attempt = AttemptResult(
-      isCorrect: _isCorrect,
-      responseTimeMs: responseTime,
-      mode: PracticeMode.flashAnzan,
-      difficultyLevel: currentFlashLevel,
-      flashDurationMs: _flashSpeedMs,
-    );
-    final decision = _adaptiveEngine.processAttempt(attempt);
-    final flashLevel = decision.recommendedLevel.clamp(1, 3).toInt();
-    var flashSpeed = _flashSpeedMs;
+    // 3. Cập nhật tiến độ 10 cấp độ (chỉ tăng khi trả lời đúng, không hạ cấp)
+    final stepResult = _progression.recordAnswer(isCorrect: _isCorrect);
 
-    if (decision.adaptationAction == AdaptationAction.levelUp) {
-      if (flashLevel >= 3) {
-        flashSpeed = max(
-          _flashSpeedMs - AdaptiveLearningEngine.speedStepMs,
-          1000,
-        );
-      } else {
-        // Keep levels 1 and 2 slow; start speeding up only from level 3.
-        flashSpeed = _flashSpeedMs.clamp(2000, 2500).toInt();
-      }
-    } else if (decision.adaptationAction == AdaptationAction.levelDown) {
-      flashSpeed = min(
-        _flashSpeedMs + AdaptiveLearningEngine.speedStepMs,
-        2500,
-      );
-      if (flashLevel < 3) flashSpeed = max(flashSpeed, 2000);
-    }
-
-    _adaptiveEngine.updateConfig(
-      difficulty: flashLevel,
-      flashDurationMs: flashSpeed,
-    );
     await _storageService.saveChildProfile(
       gamificationResult.updatedProfile.copyWith(
-        flashAnzanLevel: flashLevel,
-        flashSpeedMs: flashSpeed,
+        flashAnzanLevel: stepResult.newLevel,
+        flashAnzanXp: stepResult.currentXp,
+        flashSpeedMs: stepResult.flashSpeedMs,
       ),
     );
-    if (mounted) {
-      setState(() {
-        _pointsEarned = gamificationResult.pointsEarned;
-        _streakMultiplier = gamificationResult.streakMultiplier;
-      });
-    }
-
     if (!mounted) return;
-    final adaptiveNote = switch (decision.adaptationAction) {
-      AdaptationAction.levelUp when flashLevel < 3 =>
-        'Bé lên cấp $flashLevel rồi! Cùng luyện chắc tay ở nhịp chậm nhé!',
-      AdaptationAction.levelUp when currentFlashLevel < 3 =>
-        'Bé lên cấp 3! Thời gian chớp số sẽ rút ngắn dần khi bé làm tốt nhé!',
-      AdaptationAction.levelUp =>
-        'Bé làm tốt lắm! Nhịp chớp số giảm còn ${flashSpeed}ms nhé!',
-      AdaptationAction.levelDown =>
-        'Mình về cấp $flashLevel và đặt nhịp chớp ${flashSpeed}ms nhé!',
-      AdaptationAction.maintain =>
-        decision.message.isNotEmpty ? decision.message : decision.reason,
-    };
 
     setState(() {
-      _flashSpeedMs = flashSpeed;
-      _adaptiveNote = adaptiveNote;
+      _pointsEarned = gamificationResult.pointsEarned;
+      _streakMultiplier = gamificationResult.streakMultiplier;
+      _flashSpeedMs = stepResult.flashSpeedMs;
+      _adaptiveNote = stepResult.feedbackMessage;
     });
 
-    if (decision.adaptationAction == AdaptationAction.levelUp) {
+    if (stepResult.didLevelUp) {
       await _showLevelUpDialog(
-        previousLevel: currentFlashLevel,
-        newLevel: flashLevel,
-        newSpeedMs: flashSpeed,
-        note: adaptiveNote,
+        previousLevel: stepResult.previousLevel,
+        newLevel: stepResult.newLevel,
+        newSpeedMs: stepResult.flashSpeedMs,
+        note: stepResult.feedbackMessage,
       );
     }
   }
@@ -648,7 +594,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        'Số câu: ${_sessionResults.length} • Cấp ${_adaptiveEngine.state.currentDifficulty} • ${_flashSpeedMs}ms / nhịp',
+                        'Số câu: ${_sessionResults.length} • Cấp ${_progression.currentLevel}/10 • ${_progression.termCount} số • ${_flashSpeedMs}ms',
                         style: const TextStyle(
                           color: AppColors.accentPurple,
                           fontWeight: FontWeight.w800,
@@ -946,10 +892,13 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
   }
 
   Widget _buildTopRightXpBar() {
-    final currentLevel = _adaptiveEngine.state.currentDifficulty;
-    final windowCount = _adaptiveEngine.window.length;
-    const windowTarget = AdaptiveLearningEngine.defaultWindowSize;
-    final xpProgress = (windowCount / windowTarget).clamp(0.0, 1.0);
+    final currentLevel = _progression.currentLevel;
+    final currentXp = _progression.currentXp;
+    final requiredXp = _progression.requiredXp;
+    final xpProgress = _progression.xpProgress;
+    final xpLabel = _progression.isMaxLevel
+        ? 'MAX'
+        : '$currentXp/$requiredXp câu';
 
     return Padding(
       padding: const EdgeInsets.only(right: 12),
@@ -973,7 +922,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
               ),
               const SizedBox(width: 4),
               Text(
-                'Cấp $currentLevel',
+                'Lv $currentLevel/10',
                 style: const TextStyle(
                   color: AppColors.accentPurple,
                   fontWeight: FontWeight.w900,
@@ -997,7 +946,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
               ),
               const SizedBox(width: 6),
               Text(
-                '$windowCount/$windowTarget câu',
+                xpLabel,
                 style: const TextStyle(
                   color: AppColors.textDark,
                   fontWeight: FontWeight.w800,

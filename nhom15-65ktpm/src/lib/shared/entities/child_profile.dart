@@ -12,6 +12,7 @@ class ChildProfile extends Equatable {
   final List<String> unlockedBadgeIds;
   final int currentLevel;
   final int flashAnzanLevel;
+  final int flashAnzanXp;
   final int flashSpeedMs;
   final bool fingerGuideEnabled;
 
@@ -27,6 +28,7 @@ class ChildProfile extends Equatable {
     required this.unlockedBadgeIds,
     required this.currentLevel,
     this.flashAnzanLevel = 1,
+    this.flashAnzanXp = 0,
     this.flashSpeedMs = 2500,
     this.fingerGuideEnabled = false,
   });
@@ -43,6 +45,7 @@ class ChildProfile extends Equatable {
     List<String>? unlockedBadgeIds,
     int? currentLevel,
     int? flashAnzanLevel,
+    int? flashAnzanXp,
     int? flashSpeedMs,
     bool? fingerGuideEnabled,
   }) {
@@ -58,6 +61,7 @@ class ChildProfile extends Equatable {
       unlockedBadgeIds: unlockedBadgeIds ?? this.unlockedBadgeIds,
       currentLevel: currentLevel ?? this.currentLevel,
       flashAnzanLevel: flashAnzanLevel ?? this.flashAnzanLevel,
+      flashAnzanXp: flashAnzanXp ?? this.flashAnzanXp,
       flashSpeedMs: flashSpeedMs ?? this.flashSpeedMs,
       fingerGuideEnabled: fingerGuideEnabled ?? this.fingerGuideEnabled,
     );
@@ -76,6 +80,7 @@ class ChildProfile extends Equatable {
       'unlockedBadgeIds': unlockedBadgeIds,
       'currentLevel': currentLevel,
       'flashAnzanLevel': flashAnzanLevel,
+      'flashAnzanXp': flashAnzanXp,
       'flashSpeedMs': flashSpeedMs,
       'fingerGuideEnabled': fingerGuideEnabled,
     };
@@ -98,6 +103,7 @@ class ChildProfile extends Equatable {
           badgeIds is List ? badgeIds.whereType<String>().toList() : const [],
       currentLevel: _nonNegativeInt(map['currentLevel'], 1),
       flashAnzanLevel: _nonNegativeInt(map['flashAnzanLevel'], 1),
+      flashAnzanXp: _nonNegativeInt(map['flashAnzanXp'], 0),
       flashSpeedMs: _nonNegativeInt(map['flashSpeedMs'], 2500),
       fingerGuideEnabled: map['fingerGuideEnabled'] is bool
           ? map['fingerGuideEnabled'] as bool
@@ -126,6 +132,7 @@ class ChildProfile extends Equatable {
         unlockedBadgeIds,
         currentLevel,
         flashAnzanLevel,
+        flashAnzanXp,
         flashSpeedMs,
         fingerGuideEnabled,
       ];
