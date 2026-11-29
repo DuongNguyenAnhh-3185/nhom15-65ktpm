@@ -830,7 +830,15 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
     return Column(
       children: [
         FilledButton.icon(
-          onPressed: () => setState(() => _showHint = !_showHint),
+          onPressed: () {
+            final nextShowHint = !_showHint;
+            setState(() => _showHint = nextShowHint);
+            if (nextShowHint) {
+              _audioService.speak(instruction);
+            } else {
+              _audioService.stopFeedback();
+            }
+          },
           icon: Icon(
             _showHint
                 ? Icons.lightbulb
@@ -860,7 +868,9 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
           ),
         ),
         if (_showHint)
-          Container(
+          GestureDetector(
+            onTap: () => _audioService.speak(instruction),
+            child: Container(
             width: double.infinity,
             margin: const EdgeInsets.only(
               top: 10,
@@ -935,6 +945,7 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
                   ),
                 ),
               ],
+            ),
             ),
           ),
       ],

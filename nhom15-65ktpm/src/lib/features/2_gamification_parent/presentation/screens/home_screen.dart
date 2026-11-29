@@ -81,6 +81,17 @@ class _HomeScreenState extends State<HomeScreen> {
     return '$greeting Hôm nay mình cùng chơi toán nhé!';
   }
 
+  /// Lời chào dùng để phát âm thanh (không chứa tên riêng để luôn phát giọng nữ MP3).
+  String get _greetingSpeechText {
+    final streak = _profile?.streakCount ?? 0;
+    if (streak >= 7) {
+      return 'Chào bé! Tuyệt vời! $streak ngày liên tiếp rồi!';
+    } else if (streak >= 3) {
+      return 'Chào bé! Giỏi lắm! $streak ngày liên tiếp!';
+    }
+    return 'Chào bé! Hôm nay mình cùng chơi toán nhé!';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -137,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             expression: _pandaExpression,
                             onMascotTap: () {
                               HapticFeedback.selectionClick();
-                              _audioService.speak(_greetingText);
+                              _audioService.speak(_greetingSpeechText);
                             },
                           ),
                         ),
