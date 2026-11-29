@@ -17,10 +17,14 @@ CREATE TABLE IF NOT EXISTS public.child_profiles (
   unlocked_badge_ids TEXT[] NOT NULL DEFAULT '{}',
   current_level INTEGER NOT NULL DEFAULT 1,
   flash_anzan_level INTEGER NOT NULL DEFAULT 1,
+  flash_anzan_xp INTEGER NOT NULL DEFAULT 0,
   flash_speed_ms INTEGER NOT NULL DEFAULT 2500,
   finger_guide_enabled BOOLEAN NOT NULL DEFAULT FALSE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.child_profiles
+  ADD COLUMN IF NOT EXISTS flash_anzan_xp INTEGER NOT NULL DEFAULT 0;
 
 -- 2. Bảng lưu lịch sử làm bài tập chi tiết của bé
 CREATE TABLE IF NOT EXISTS public.attempt_logs (

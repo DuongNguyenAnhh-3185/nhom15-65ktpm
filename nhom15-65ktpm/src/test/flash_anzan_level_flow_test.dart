@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:soroban_kids_app/core/services/storage_service.dart';
-import 'package:soroban_kids_app/features/4_ai_voice_tutor/domain/engine/adaptive_learning_engine.dart';
+import 'package:soroban_kids_app/features/3_lessons_flash_anzan/domain/flash_anzan_progression.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -11,98 +11,76 @@ void main() {
   });
 
   test(
-    'Flash Anzan level-up flow: Level 1 -> Level 2 -> Level 3 -> Speed Up (-200ms) & Persist',
+    'Flash Anzan 10-level progression: monotonic level-up only, increasing XP per level & persistence',
     () async {
       final storage = StorageService();
       var profile = await storage.getChildProfile();
       expect(profile.flashAnzanLevel, 1);
+      expect(profile.flashAnzanXp, 0);
       expect(profile.flashSpeedMs, 2500);
 
-      final engine = AdaptiveLearningEngine(
-        initialState: AdaptiveState(
-          currentDifficulty: profile.flashAnzanLevel,
-          flashDurationMs: profile.flashSpeedMs,
-        ),
+      final progression = FlashAnzanProgression(
+        initialLevel: profile.flashAnzanLevel,
+        initialXp: profile.flashAnzanXp,
       );
 
-      // 1. 4 câu đầu tiên: chưa đủ cửa sổ 5 câu -> giữ nguyên cấp 1
-      for (int i = 0; i < 4; i++) {
-        final d = engine.processAttempt(
-          AttemptResult(
-            isCorrect: true,
-            responseTimeMs: 1200,
-            mode: PracticeMode.flashAnzan,
-            difficultyLevel: engine.state.currentDifficulty,
-            flashDurationMs: engine.state.flashDurationMs,
-          ),
-        );
-        expect(d.adaptationAction, AdaptationAction.maintain);
-        expect(d.recommendedLevel, 1);
-      }
+      // 1. Trả lời sai ở Level 1 -> KHÔNG hạ cấp, XP vẫn giữ nguyên 0
+      var step = progression.recordAnswer(isCorrect: false);
+      expect(step.newLevel, 1);
+      expect(step.currentXp, 0);
+      expect(step.didLevelUp, isFalse);
 
-      // 2. Câu thứ 5 đúng nhanh (< 2500ms, 100% >= 80%) -> Lên Cấp 2, giữ nhịp chậm 2500ms
-      var decision = engine.processAttempt(
-        AttemptResult(
-          isCorrect: true,
-          responseTimeMs: 1200,
-          mode: PracticeMode.flashAnzan,
-          difficultyLevel: engine.state.currentDifficulty,
-          flashDurationMs: engine.state.flashDurationMs,
-        ),
-      );
-      expect(decision.adaptationAction, AdaptationAction.levelUp);
-      var flashLevel = decision.recommendedLevel.clamp(1, 3).toInt();
-      var flashSpeed = profile.flashSpeedMs.clamp(2000, 2500).toInt();
-      expect(flashLevel, 2);
-      expect(flashSpeed, 2500);
-
-      engine.updateConfig(difficulty: flashLevel, flashDurationMs: flashSpeed);
-      await storage.saveChildProfile(
-        profile.copyWith(flashAnzanLevel: flashLevel, flashSpeedMs: flashSpeed),
-      );
-
-      // 3. Làm tiếp 5 câu đúng nhanh ở Cấp 2 -> Lên Cấp 3
-      for (int i = 0; i < 5; i++) {
-        decision = engine.processAttempt(
-          AttemptResult(
-            isCorrect: true,
-            responseTimeMs: 1500,
-            mode: PracticeMode.flashAnzan,
-            difficultyLevel: engine.state.currentDifficulty,
-            flashDurationMs: engine.state.flashDurationMs,
-          ),
-        );
-      }
-      expect(decision.adaptationAction, AdaptationAction.levelUp);
-      flashLevel = decision.recommendedLevel.clamp(1, 3).toInt();
-      expect(flashLevel, 3);
-
-      // 4. Khi đã ở Cấp 3, làm tốt 5 câu -> Giữ Cấp 3, giảm tốc độ chớp -200ms (2500 -> 2300ms)
-      engine.updateConfig(difficulty: flashLevel, flashDurationMs: flashSpeed);
-      for (int i = 0; i < 5; i++) {
-        decision = engine.processAttempt(
-          AttemptResult(
-            isCorrect: true,
-            responseTimeMs: 1400,
-            mode: PracticeMode.flashAnzan,
-            difficultyLevel: engine.state.currentDifficulty,
-            flashDurationMs: engine.state.flashDurationMs,
-          ),
-        );
-      }
-      expect(decision.adaptationAction, AdaptationAction.levelUp);
-      flashSpeed = (flashSpeed - AdaptiveLearningEngine.speedStepMs)
-          .clamp(1000, 2500)
-          .toInt();
-      expect(flashSpeed, 2300);
+      // 2. Level 1 -> 2 cần 3 câu đúng (và sai giữa chừng không làm mất XP)
+      expect(progression.requiredXp, 3);
+      expect(progression.termCount, 2);
+      step = progression.recordAnswer(isCorrect: true);
+      expect(step.currentXp, 1);
+      step = progression.recordAnswer(isCorrect: false);
+      expect(step.currentXp, 1); // XP không bị trừ, không tụt cấp
+      step = progression.recordAnswer(isCorrect: true);
+      expect(step.currentXp, 2);
+      step = progression.recordAnswer(isCorrect: true);
+      expect(step.didLevelUp, isTrue);
+      expect(step.previousLevel, 1);
+      expect(step.newLevel, 2);
+      expect(step.currentXp, 0);
+      expect(step.requiredXp, 4); // Level 2 -> 3 cần 4 câu đúng
+      expect(step.flashSpeedMs, 2300);
 
       await storage.saveChildProfile(
-        profile.copyWith(flashAnzanLevel: flashLevel, flashSpeedMs: flashSpeed),
+        profile.copyWith(
+          flashAnzanLevel: step.newLevel,
+          flashAnzanXp: step.currentXp,
+          flashSpeedMs: step.flashSpeedMs,
+        ),
       );
-
       final reloaded = await storage.getChildProfile();
-      expect(reloaded.flashAnzanLevel, 3);
+      expect(reloaded.flashAnzanLevel, 2);
+      expect(reloaded.flashAnzanXp, 0);
       expect(reloaded.flashSpeedMs, 2300);
+
+      // 3. Tiếp tục lên từ Level 2 -> Level 10: mỗi cấp tăng số câu yêu cầu (4, 5, ..., 11)
+      for (int lv = 2; lv < 10; lv++) {
+        final needed = FlashAnzanProgression.requiredXpForLevel(lv);
+        expect(needed, lv + 2);
+        for (int q = 0; q < needed; q++) {
+          step = progression.recordAnswer(isCorrect: true);
+        }
+        expect(step.didLevelUp, isTrue);
+        expect(step.newLevel, lv + 1);
+      }
+
+      // 4. Đạt Level 10 (tối đa): tốc độ 1000ms, 5 số chớp, không vượt quá 10 và không tụt khi sai
+      expect(progression.currentLevel, 10);
+      expect(progression.isMaxLevel, isTrue);
+      expect(progression.flashSpeedMs, 1000);
+      expect(progression.termCount, 5);
+
+      step = progression.recordAnswer(isCorrect: false);
+      expect(step.newLevel, 10);
+      step = progression.recordAnswer(isCorrect: true);
+      expect(step.newLevel, 10);
+      expect(step.didLevelUp, isFalse);
     },
   );
 }

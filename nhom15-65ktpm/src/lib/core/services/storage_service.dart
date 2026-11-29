@@ -286,6 +286,7 @@ class StorageService {
       'unlocked_badge_ids': profile.unlockedBadgeIds,
       'current_level': profile.currentLevel,
       'flash_anzan_level': profile.flashAnzanLevel,
+      'flash_anzan_xp': profile.flashAnzanXp,
       'flash_speed_ms': profile.flashSpeedMs,
       'finger_guide_enabled': profile.fingerGuideEnabled,
       'updated_at': DateTime.now().toUtc().toIso8601String(),
@@ -305,6 +306,7 @@ class StorageService {
       'unlockedBadgeIds': row['unlocked_badge_ids'],
       'currentLevel': row['current_level'],
       'flashAnzanLevel': row['flash_anzan_level'],
+      'flashAnzanXp': row['flash_anzan_xp'],
       'flashSpeedMs': row['flash_speed_ms'],
       'fingerGuideEnabled': row['finger_guide_enabled'],
     });
