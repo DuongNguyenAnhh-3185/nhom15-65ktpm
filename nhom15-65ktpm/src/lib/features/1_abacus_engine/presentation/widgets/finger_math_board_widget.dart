@@ -96,6 +96,43 @@ class _FingerMathBoardWidgetState extends State<FingerMathBoardWidget> {
                     ),
                   ),
                   const SizedBox(height: 12),
+                  // Hiển thị giải thích quy ước ngón tay hiện tại (ẩn từ màn hình chính vào nút ?)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: AppColors.primary.withOpacity(0.25),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '✋ Trạng thái bàn tay hiện tại (Số ${widget.controller.totalValue}):',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.controller.showLeftHand
+                              ? '• ${widget.controller.leftHand.shortNotation}\n• ${widget.controller.rightHand.shortNotation}'
+                              : '• ${widget.controller.rightHand.shortNotation}',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   // Ảnh gốc Flashcard 1D (RH) KiddiMath chuẩn trực quan
                   ClipRRect(
                     borderRadius: BorderRadius.circular(16),
@@ -324,8 +361,8 @@ class _FingerMathBoardWidgetState extends State<FingerMathBoardWidget> {
           ),
         ),
 
-        const SizedBox(height: 6),
-        // Bộ nút chọn nhanh số (0 đến 9) cho bé bấm
+        const SizedBox(height: 10),
+        // Bộ nút chọn nhanh số (0 đến 9) phóng to ~1.5x cho bé dễ chạm
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
@@ -336,16 +373,18 @@ class _FingerMathBoardWidgetState extends State<FingerMathBoardWidget> {
               return GestureDetector(
                 onTap: () => _setDigit(handType, idx),
                 child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 2),
+                  constraints: const BoxConstraints(minWidth: 42, minHeight: 42),
+                  alignment: Alignment.center,
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? (isRight
                             ? AppColors.secondary
                             : AppColors.accentOrange)
                         : Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                       color: isSelected
                           ? Colors.transparent
@@ -355,9 +394,9 @@ class _FingerMathBoardWidgetState extends State<FingerMathBoardWidget> {
                   child: Text(
                     label,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 17,
                       fontWeight:
-                          isSelected ? FontWeight.w900 : FontWeight.w600,
+                          isSelected ? FontWeight.w900 : FontWeight.w700,
                       color: isSelected ? Colors.white : AppColors.textDark,
                     ),
                   ),
@@ -416,19 +455,6 @@ class _FingerMathBoardWidgetState extends State<FingerMathBoardWidget> {
                             fontSize: compact ? 18 : 22,
                             fontWeight: FontWeight.w900,
                             color: AppColors.primary,
-                          ),
-                        ),
-                        SizedBox(width: compact ? 4 : 6),
-                        Flexible(
-                          child: Text(
-                            '(${rightHand.shortNotation})',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: compact ? 10 : 12,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.secondary,
-                            ),
                           ),
                         ),
                       ],
