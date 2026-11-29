@@ -319,21 +319,143 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
     }
 
     if (!mounted) return;
+    final adaptiveNote = switch (decision.adaptationAction) {
+      AdaptationAction.levelUp when flashLevel < 3 =>
+        'Bé lên cấp $flashLevel rồi! Cùng luyện chắc tay ở nhịp chậm nhé!',
+      AdaptationAction.levelUp when currentFlashLevel < 3 =>
+        'Bé lên cấp 3! Thời gian chớp số sẽ rút ngắn dần khi bé làm tốt nhé!',
+      AdaptationAction.levelUp =>
+        'Bé làm tốt lắm! Nhịp chớp số giảm còn ${flashSpeed}ms nhé!',
+      AdaptationAction.levelDown =>
+        'Mình về cấp $flashLevel và đặt nhịp chớp ${flashSpeed}ms nhé!',
+      AdaptationAction.maintain =>
+        decision.message.isNotEmpty ? decision.message : decision.reason,
+    };
+
     setState(() {
       _flashSpeedMs = flashSpeed;
-      _adaptiveNote = switch (decision.adaptationAction) {
-        AdaptationAction.levelUp when flashLevel < 3 =>
-          'Bé lên cấp $flashLevel rồi! Cùng luyện chắc tay ở nhịp chậm nhé!',
-        AdaptationAction.levelUp when currentFlashLevel < 3 =>
-          'Bé lên cấp 3! Thời gian chớp số sẽ rút ngắn dần khi bé làm tốt nhé!',
-        AdaptationAction.levelUp =>
-          'Bé làm tốt lắm! Nhịp chớp số giảm còn ${flashSpeed}ms nhé!',
-        AdaptationAction.levelDown =>
-          'Mình về cấp $flashLevel và đặt nhịp chớp ${flashSpeed}ms nhé!',
-        AdaptationAction.maintain =>
-          decision.message.isNotEmpty ? decision.message : decision.reason,
-      };
+      _adaptiveNote = adaptiveNote;
     });
+
+    if (decision.adaptationAction == AdaptationAction.levelUp) {
+      await _showLevelUpDialog(
+        previousLevel: currentFlashLevel,
+        newLevel: flashLevel,
+        newSpeedMs: flashSpeed,
+        note: adaptiveNote,
+      );
+    }
+  }
+
+  Future<void> _showLevelUpDialog({
+    required int previousLevel,
+    required int newLevel,
+    required int newSpeedMs,
+    required String note,
+  }) async {
+    if (!mounted) return;
+    final leveledUpTier = newLevel > previousLevel;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          backgroundColor: Colors.white,
+          titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 8),
+          contentPadding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+          actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.accentPurple.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  leveledUpTier
+                      ? Icons.workspace_premium_rounded
+                      : Icons.bolt_rounded,
+                  color: AppColors.accentPurple,
+                  size: 46,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                leveledUpTier
+                    ? '🎉 CHÚC MỪNG LÊN CẤP!'
+                    : '⚡ TĂNG TỐC SIÊU ĐẲNG!',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.accentPurple,
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.accentOrange.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  leveledUpTier
+                      ? 'Cấp $previousLevel  ➡️  Cấp $newLevel'
+                      : 'Cấp $newLevel  •  ${newSpeedMs}ms / nhịp',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.accentOrange,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                note,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textDark,
+                ),
+              ),
+            ],
+          ),
+          actionsAlignment: MainAxisAlignment.center,
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.accentPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 28,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+              child: const Text(
+                'TIẾP TỤC CHINH PHỤC!',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   String _formatQuestionExpression() {
@@ -455,7 +577,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFFF7F8FC),
         appBar: AppBar(
-          title: const Text('⚡ Flash Anzan Tính Nhẩm'),
+          title: const Text('⚡ Flash Anzan'),
           backgroundColor: Colors.white,
           elevation: 0.5,
           leading: IconButton(
@@ -463,6 +585,9 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
             icon: const Icon(Icons.arrow_back_rounded),
             onPressed: _showSessionSummary,
           ),
+          actions: [
+            _buildTopRightXpBar(),
+          ],
         ),
         body: SafeArea(
           child: Center(
@@ -514,7 +639,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
                       const SizedBox(height: 16),
                     ],
 
-                    // Thẻ tốc độ hiện tại
+                    // Thẻ số câu, cấp độ & tốc độ hiện tại
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 8),
@@ -523,7 +648,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
-                        'Cấp ${_adaptiveEngine.state.currentDifficulty} • ${_flashSpeedMs}ms / nhịp',
+                        'Số câu: ${_sessionResults.length} • Cấp ${_adaptiveEngine.state.currentDifficulty} • ${_flashSpeedMs}ms / nhịp',
                         style: const TextStyle(
                           color: AppColors.accentPurple,
                           fontWeight: FontWeight.w800,
@@ -817,6 +942,72 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
           }).toList(),
         );
       },
+    );
+  }
+
+  Widget _buildTopRightXpBar() {
+    final currentLevel = _adaptiveEngine.state.currentDifficulty;
+    final windowCount = _adaptiveEngine.window.length;
+    const windowTarget = AdaptiveLearningEngine.defaultWindowSize;
+    final xpProgress = (windowCount / windowTarget).clamp(0.0, 1.0);
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: AppColors.accentPurple.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.accentPurple.withValues(alpha: 0.28),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.star_rounded,
+                color: AppColors.accentOrange,
+                size: 18,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                'Cấp $currentLevel',
+                style: const TextStyle(
+                  color: AppColors.accentPurple,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 64,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: xpProgress,
+                    minHeight: 7,
+                    backgroundColor: Colors.white,
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppColors.accentOrange,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '$windowCount/$windowTarget câu',
+                style: const TextStyle(
+                  color: AppColors.textDark,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
