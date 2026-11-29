@@ -35,7 +35,7 @@
   - Khả năng kết xuất đồ họa hiệu năng cao và cử động ngón tay mượt mà.
   - Quản lý trạng thái ứng dụng theo kiến trúc Clean Architecture.
 - 2.2. Xử lý âm thanh và công nghệ nhận dạng giọng nói:
-  - Thư viện `speech_to_text` tiếng Việt và `flutter_tts` tổng hợp giọng nói tự nhiên cho trẻ em.
+  - Thư viện `speech_to_text` tiếng Việt kết hợp bộ 149 file giọng nữ `vi-VN-HoaiMyNeural` (`edge-tts` + `just_audio`, fallback `flutter_tts`) tự nhiên, thân thiện cho trẻ em trên cả Web và Mobile.
   - Xử lý ngôn ngữ tự nhiên (NLP) mức từ vựng bóc tách số và lọc các từ đệm dạ thưa của trẻ.
 - 2.3. Trực quan hóa dữ liệu tiến độ với thư viện `fl_chart` tại Parent Dashboard.
 - 2.4. Lưu trữ và xác thực người dùng trên nền tảng đám mây **Supabase** (`supabase_flutter`, Supabase Auth & PostgreSQL kèm Row Level Security) kết hợp cache cục bộ `shared_preferences`.

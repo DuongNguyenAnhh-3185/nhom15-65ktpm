@@ -73,7 +73,7 @@
 * **Nhiệm vụ chuyên môn (Module 4):**
   - Tích hợp công nghệ nhận diện giọng nói tiếng Việt trẻ em (`speech_to_text`), cho phép bé trả lời phép tính bằng giọng nói.
   - Xây dựng bộ xử lý ngôn ngữ tự nhiên (**NLP** - `VietnameseNumberExtractor`): Bóc tách số và lọc bỏ hoàn toàn các từ đệm dạ thưa của trẻ mầm non ("dạ", "thưa cô", "con nghĩ là", "bằng", ...).
-  - Tích hợp giọng đọc trợ lý tiếng Việt tự nhiên (`flutter_tts`) đọc to đề bài và phát âm hướng dẫn từng bước.
+  - Tích hợp giọng đọc nữ tiếng Việt tự nhiên (`vi-VN-HoaiMyNeural` từ `edge-tts` qua `just_audio` kết hợp fallback `flutter_tts`) đọc to đề bài, gợi ý và phát âm hướng dẫn từng bước.
   - Hiện thực hóa thuật toán **Gia sư thích ứng (Adaptive Learning)**: Tự động điều chỉnh thời gian chớp số và mức độ gợi ý dựa trên tốc độ phản xạ của bé.
   - Viết và hoàn thành **7 Unit Tests** kiểm thử NLP và AI giọng nói.
 

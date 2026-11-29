@@ -94,12 +94,13 @@ Thay vì sử dụng các hình ảnh cố định thiếu linh hoạt, nhóm k�
 - Flashcard Engine 1D: Tích hợp trực tiếp bộ thẻ Flashcard 1D chuẩn hình ảnh thật (0 đến 9), tự động lật đối xứng bằng `Transform.flip` cho bàn tay trái, hiển thị siêu nét trên mọi độ phân giải.
 
 ### 2.3. Xử lý âm thanh & Công nghệ giọng nói tiếng Việt
-- `flutter_tts`: Tổng hợp giọng đọc tiếng Việt (`vi-VN`) với cao độ vui nhộn ($1.2$) và tốc độ vừa phải ($0.45$), đóng vai trò gia sư AI động viên trẻ.
+- **Giọng đọc nữ `vi-VN-HoaiMyNeural` (`edge-tts`) + `just_audio`:** Đóng gói sẵn 149 file MP3 (số $0$–$99$, phép tính, lời chào, khen ngợi, mô tả ngón tay và gợi ý Cấp độ 2) đã cắt khoảng lặng, phát tuần tự ổn định trên cả Web Chrome/Edge và Mobile; tự động đọc gợi ý khi mở nút `GỢI Ý` và chặn triệt để giọng nam mặc định (`Microsoft An` / `NamMinh`), chỉ dùng `flutter_tts` làm fallback khi thiết bị hỗ trợ giọng nữ.
 - `speech_to_text`: Ghi nhận âm thanh từ microphone thiết bị theo chuẩn âm vực tiếng nói trẻ nhỏ.
 - `HapticFeedback`: Tạo rung xúc giác nhẹ khi bung ngón tay hoặc chọn số, tạo cảm giác chạm vật lý sống động.
 
-### 2.4. Lưu trữ đám mây (Supabase) & Trực quan hóa dữ liệu
+### 2.4. Lưu trữ đám mây (Supabase), Xác thực UI/UX & Trực quan hóa dữ liệu
 - **Supabase (`supabase_flutter`, Supabase Auth & PostgreSQL):** Hệ thống Backend-as-a-Service lưu trữ dữ liệu trên PostgreSQL (`child_profiles`, `attempt_logs`) bảo vệ bằng Row Level Security (`auth.uid() = user_id`), đồng bộ hồ sơ của bé, chuỗi ngày học Streak, cấp độ Flash Anzan và lịch sử làm bài tập xuyên suốt đa nền tảng (Web, Android, Windows) kết hợp bộ nhớ đệm cục bộ `shared_preferences`.
+- **Giao diện Đăng nhập / Đăng ký Responsive & Nhận diện Web:** Tự động chuyển đổi giữa dạng tràn nền trắng trên Mobile ($< 650\text{px}$) và khung Card trên nền `#F6F7F9` trên Web/Tablet ($\ge 650\text{px}$); hỗ trợ mọi đuôi email, checklist mật khẩu real-time 2 cột, `Quên mật khẩu?`, đăng nhập/đăng ký nhanh với Google OAuth, cùng tiêu đề tab trình duyệt `Finger Math Kids - Toán Ngón Tay` và favicon bàn chân màu cam.
 - `fl_chart`: Thư viện biểu đồ phục vụ việc vẽ biểu đồ cột thống kê tiến bộ học tập tại Parent Dashboard.
 
 ---
