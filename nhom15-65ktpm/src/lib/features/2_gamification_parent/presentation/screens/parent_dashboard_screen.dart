@@ -63,11 +63,21 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   }
 
   Future<void> _toggleReminder(bool enabled) async {
-    await ReminderService.saveSettings(
+    final saved = await ReminderService.saveSettings(
       enabled: enabled,
       hour: _reminderSettings.hour,
       minute: _reminderSettings.minute,
     );
+    if (!saved || !mounted) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cần cho phép thông báo trong Android để bật nhắc học.'),
+          ),
+        );
+      }
+      return;
+    }
     setState(() {
       _reminderSettings = ReminderSettings(
         enabled: enabled,
@@ -88,11 +98,21 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
     );
     if (selectedTime == null || !mounted) return;
 
-    await ReminderService.saveSettings(
+    final saved = await ReminderService.saveSettings(
       enabled: _reminderSettings.enabled,
       hour: selectedTime.hour,
       minute: selectedTime.minute,
     );
+    if (!saved) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cần cho phép thông báo trong Android để bật nhắc học.'),
+          ),
+        );
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _reminderSettings = ReminderSettings(

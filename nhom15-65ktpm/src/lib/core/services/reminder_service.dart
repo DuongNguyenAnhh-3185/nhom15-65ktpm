@@ -1,5 +1,6 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'reminder_notification_service.dart';
 import '../../features/2_gamification_parent/domain/streak_calculator.dart';
 import '../../shared/entities/child_profile.dart';
 
@@ -99,11 +100,14 @@ class ReminderService {
   }
 
   /// Lưu cấu hình lịch nhắc nhở
-  static Future<void> saveSettings({
+  static Future<bool> saveSettings({
     required bool enabled,
     int hour = 19,
     int minute = 0,
   }) async {
+    if (enabled && !await ReminderNotificationService.requestPermission()) {
+      return false;
+    }
     final prefs = await SharedPreferences.getInstance();
     final userId = _currentUserId;
     await _writeSettings(
@@ -115,6 +119,12 @@ class ReminderService {
       minuteKey:
           userId == null ? _keyMinute : _scopedKey(_keyMinute, userId),
     );
+    if (enabled) {
+      await ReminderNotificationService.schedule(hour: hour, minute: minute);
+    } else {
+      await ReminderNotificationService.cancel();
+    }
+    return true;
   }
 
   /// Ghi mặc định riêng cho tài khoản vừa đăng ký, không kế thừa tài khoản cũ.
