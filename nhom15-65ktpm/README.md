@@ -51,15 +51,19 @@ nhom15-65ktpm/
 │   ├── DE_CUONG_BAO_CAO.md       # Đề cương báo cáo 5 chương
 │   └── BAO_CAO_DO_AN.md          # Báo cáo tổng kết đồ án hoàn chỉnh
 └── src/                          # Mã nguồn ứng dụng Flutter
+    ├── assets/audio/voice_prompts/ # 149 file MP3 giọng nữ vi-VN-HoaiMyNeural (edge-tts)
+    ├── web/                      # Tiêu đề Finger Math Kids & favicon bàn chân cam
     ├── lib/
-    │   ├── core/                 # Hạ tầng dùng chung (AudioService, Theme, Constants)
+    │   ├── core/                 # Hạ tầng dùng chung (AudioService, AuthService, StorageService, Theme)
     │   ├── shared/               # Hợp đồng dữ liệu chung (ChildProfile, Question, Log)
     │   └── features/
+    │       ├── 0_authentication/ # Đăng nhập/Đăng ký responsive, Google OAuth, Quên mật khẩu
     │       ├── 1_abacus_engine/  # Finger Math Engine 2 bàn tay (Flashcard 1D RH/LH)
-    │       ├── 2_gamification/   # Zero-Text UI, Streak, Cổng phụ huynh & biểu đồ
-    │       ├── 3_lessons/        # Bộ sinh đề cộng trừ & Flash Anzan siêu tốc
-    │       └── 4_ai_voice/       # AI Speech-to-Text tiếng Việt & Gia sư thích ứng
-    └── test/                     # 21 Unit Tests tự động đạt 100%
+    │       ├── 2_gamification_parent/ # Zero-Text UI, Streak, Cổng phụ huynh & biểu đồ
+    │       ├── 3_lessons_flash_anzan/ # Bài học, đọc gợi ý Cấp độ 2 & Flash Anzan siêu tốc
+    │       ├── 4_ai_voice_tutor/ # AI Speech-to-Text tiếng Việt & Gia sư thích ứng
+    │       └── question_generator/ # Bộ sinh đề cộng trừ Finger Math & Anh bạn nhỏ/lớn
+    └── test/                     # 129 Unit & Widget Tests tự động đạt 100%
 ```
 
 ---
@@ -78,11 +82,14 @@ cd nhom15-65ktpm\src
 # Cài đặt các gói phụ thuộc
 flutter pub get
 
-# Chạy toàn bộ 21 ca kiểm thử tự động
+# Chạy toàn bộ 129 ca kiểm thử tự động
 flutter test
 
 # Kiểm tra chất lượng mã nguồn
-dart analyze lib test
+flutter analyze
+
+# Build bản Web phát hành (Vercel Root Directory: nhom15-65ktpm/src, Output: build/web)
+flutter build web --release
 
 # Khởi chạy trên Web Chrome
 flutter run -d chrome
