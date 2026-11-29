@@ -1,39 +1,34 @@
 import 'dart:convert';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../shared/entities/attempt_log.dart';
 import '../../shared/entities/child_profile.dart';
 
 class StorageService {
+  StorageService({SupabaseClient? supabaseClient})
+      : _explicitClient = supabaseClient;
+
   static const String _keyProfile = 'soroban_child_profile';
   static const String _keyLogs = 'soroban_attempt_logs';
   static const String _legacyOwnerKey = 'soroban_legacy_data_owner_uid';
 
+  final SupabaseClient? _explicitClient;
   String? _lastCloudSyncError;
 
   String? get lastCloudSyncError => _lastCloudSyncError;
 
-  String? get _currentUid {
-    if (Firebase.apps.isEmpty) return null;
-    return FirebaseAuth.instance.currentUser?.uid;
+  SupabaseClient? get _client {
+    if (_explicitClient != null) return _explicitClient;
+    try {
+      return Supabase.instance.client;
+    } catch (_) {
+      return null;
+    }
   }
 
-  DocumentReference<Map<String, dynamic>> _profileDocument(String uid) =>
-      FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .collection('data')
-          .doc('childProfile');
-
-  CollectionReference<Map<String, dynamic>> _attemptCollection(String uid) =>
-      FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .collection('attempts');
+  String? get _currentUid => _client?.auth.currentUser?.id;
 
   String _scopedKey(String key, String uid) => '${key}_$uid';
 
@@ -62,15 +57,20 @@ class StorageService {
 
   Future<ChildProfile> getChildProfile() async {
     final prefs = await SharedPreferences.getInstance();
+    final client = _client;
     final uid = _currentUid;
     final localKey = await _resolveLocalKey(prefs, _keyProfile, uid);
 
-    if (uid != null) {
+    if (client != null && uid != null) {
       try {
-        final document = await _profileDocument(uid).get();
-        if (document.exists && document.data() != null) {
-          final profile =
-              ChildProfile.fromMap(document.data()!).copyWith(id: uid);
+        final row = await client
+            .from('child_profiles')
+            .select()
+            .eq('user_id', uid)
+            .maybeSingle();
+
+        if (row != null) {
+          final profile = _profileFromRow(row, uid);
           await prefs.setString(
             _scopedKey(_keyProfile, uid),
             jsonEncode(profile.toMap()),
@@ -78,9 +78,6 @@ class StorageService {
           _lastCloudSyncError = null;
           return profile;
         }
-      } on FirebaseException catch (error) {
-        _recordCloudError(error);
-        return _readLocalProfile(prefs, localKey, uid);
       } catch (error) {
         _recordCloudError(error);
         return _readLocalProfile(prefs, localKey, uid);
@@ -88,14 +85,24 @@ class StorageService {
     }
 
     final profile = _readLocalProfile(prefs, localKey, uid);
-    if (uid != null) {
-      final scopedProfile = profile.copyWith(id: uid);
+    if (client != null && uid != null) {
+      final metadataName =
+          client.auth.currentUser?.userMetadata?['full_name'] as String?;
+      final initialName = (profile.name == 'Bé Yêu' &&
+              metadataName != null &&
+              metadataName.trim().isNotEmpty)
+          ? metadataName.trim()
+          : profile.name;
+      final scopedProfile = profile.copyWith(id: uid, name: initialName);
+
       await prefs.setString(
         _scopedKey(_keyProfile, uid),
         jsonEncode(scopedProfile.toMap()),
       );
       try {
-        await _profileDocument(uid).set(scopedProfile.toMap());
+        await client
+            .from('child_profiles')
+            .upsert(_profileToRow(uid, scopedProfile), onConflict: 'user_id');
         _lastCloudSyncError = null;
       } catch (error) {
         _recordCloudError(error);
@@ -119,7 +126,7 @@ class StorageService {
           return uid == null ? profile : profile.copyWith(id: uid);
         }
       } on FormatException {
-        // Treat malformed persisted JSON as a profile without progress.
+        // Ignore malformed persisted JSON and fall back to default profile.
       }
     }
 
@@ -137,19 +144,22 @@ class StorageService {
 
   Future<void> saveChildProfile(ChildProfile profile) async {
     final prefs = await SharedPreferences.getInstance();
+    final client = _client;
     final uid = _currentUid;
     final localKey = await _resolveLocalKey(prefs, _keyProfile, uid);
     final scopedProfile = uid == null ? profile : profile.copyWith(id: uid);
 
     await prefs.setString(localKey, jsonEncode(scopedProfile.toMap()));
-    if (uid == null) return;
+    if (client == null || uid == null) return;
 
     await prefs.setString(
       _scopedKey(_keyProfile, uid),
       jsonEncode(scopedProfile.toMap()),
     );
     try {
-      await _profileDocument(uid).set(scopedProfile.toMap());
+      await client
+          .from('child_profiles')
+          .upsert(_profileToRow(uid, scopedProfile), onConflict: 'user_id');
       _lastCloudSyncError = null;
     } catch (error) {
       _recordCloudError(error);
@@ -158,6 +168,7 @@ class StorageService {
 
   Future<void> saveAttemptLog(AttemptLog log) async {
     final prefs = await SharedPreferences.getInstance();
+    final client = _client;
     final uid = _currentUid;
     final localKey = await _resolveLocalKey(prefs, _keyLogs, uid);
     final logs = await getRecentLogs();
@@ -169,14 +180,14 @@ class StorageService {
       jsonEncode(logs.map((entry) => entry.toMap()).toList()),
     );
 
-    if (uid == null) return;
+    if (client == null || uid == null) return;
 
     await prefs.setString(
       _scopedKey(_keyLogs, uid),
       jsonEncode(logs.map((entry) => entry.toMap()).toList()),
     );
     try {
-      await _writeAttemptLog(uid, log);
+      await _writeAttemptLogs(client, uid, [log]);
       _lastCloudSyncError = null;
     } catch (error) {
       _recordCloudError(error);
@@ -185,24 +196,27 @@ class StorageService {
 
   Future<List<AttemptLog>> getRecentLogs() async {
     final prefs = await SharedPreferences.getInstance();
+    final client = _client;
     final uid = _currentUid;
     final localKey = await _resolveLocalKey(prefs, _keyLogs, uid);
     final localLogs = _readLocalLogs(prefs, localKey);
-    if (uid == null) return localLogs;
+    if (client == null || uid == null) return localLogs;
 
     try {
-      final snapshot = await _attemptCollection(uid)
-          .orderBy('createdAt', descending: true)
-          .limit(50)
-          .get();
-      final remoteLogs = snapshot.docs
-          .map((document) => AttemptLog.fromMap(document.data()))
-          .toList();
+      final rows = await client
+          .from('attempt_logs')
+          .select()
+          .eq('user_id', uid)
+          .order('created_at', ascending: false)
+          .limit(50);
+
+      final remoteLogs = rows.map(_attemptFromRow).toList();
       final remoteKeys = remoteLogs.map(_attemptKey).toSet();
-      final pendingLogs =
-          localLogs.where((log) => !remoteKeys.contains(_attemptKey(log)));
+      final pendingLogs = localLogs
+          .where((log) => !remoteKeys.contains(_attemptKey(log)))
+          .toList();
       if (pendingLogs.isNotEmpty) {
-        await _writeAttemptLogs(uid, pendingLogs);
+        await _writeAttemptLogs(client, uid, pendingLogs);
       }
 
       final logs = _mergeLogs(remoteLogs, localLogs);
@@ -259,34 +273,94 @@ class StorageService {
   String _attemptKey(AttemptLog log) =>
       '${log.questionId}|${log.timestamp}|${log.userAnswer}|${log.answeredVia}';
 
-  String _attemptDocumentId(AttemptLog log) =>
-      base64Url.encode(utf8.encode(_attemptKey(log))).replaceAll('=', '');
-
-  Timestamp _createdAt(AttemptLog log) {
-    final parsed = DateTime.tryParse(log.timestamp);
-    return Timestamp.fromDate((parsed ?? DateTime.now()).toUtc());
+  Map<String, dynamic> _profileToRow(String uid, ChildProfile profile) {
+    return {
+      'user_id': uid,
+      'name': profile.name,
+      'age': profile.age,
+      'streak_count': profile.streakCount,
+      'longest_streak': profile.longestStreak,
+      'total_points': profile.totalPoints,
+      'last_active_date': profile.lastActiveDate,
+      'last_completed_date': profile.lastCompletedDate,
+      'unlocked_badge_ids': profile.unlockedBadgeIds,
+      'current_level': profile.currentLevel,
+      'flash_anzan_level': profile.flashAnzanLevel,
+      'flash_speed_ms': profile.flashSpeedMs,
+      'finger_guide_enabled': profile.fingerGuideEnabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    };
   }
 
-  Future<void> _writeAttemptLog(String uid, AttemptLog log) async {
-    await _attemptCollection(uid)
-        .doc(_attemptDocumentId(log))
-        .set({...log.toMap(), 'createdAt': _createdAt(log)});
+  ChildProfile _profileFromRow(Map<String, dynamic> row, String uid) {
+    return ChildProfile.fromMap({
+      'id': uid,
+      'name': row['name'],
+      'age': row['age'],
+      'streakCount': row['streak_count'],
+      'longestStreak': row['longest_streak'],
+      'totalPoints': row['total_points'],
+      'lastActiveDate': row['last_active_date'],
+      'lastCompletedDate': row['last_completed_date'],
+      'unlockedBadgeIds': row['unlocked_badge_ids'],
+      'currentLevel': row['current_level'],
+      'flashAnzanLevel': row['flash_anzan_level'],
+      'flashSpeedMs': row['flash_speed_ms'],
+      'fingerGuideEnabled': row['finger_guide_enabled'],
+    });
   }
 
-  Future<void> _writeAttemptLogs(String uid, Iterable<AttemptLog> logs) async {
-    final batch = FirebaseFirestore.instance.batch();
-    for (final log in logs) {
-      batch.set(
-        _attemptCollection(uid).doc(_attemptDocumentId(log)),
-        {...log.toMap(), 'createdAt': _createdAt(log)},
-      );
-    }
-    await batch.commit();
+  Map<String, dynamic> _attemptToRow(String uid, AttemptLog log) {
+    final parsedDate = DateTime.tryParse(log.timestamp);
+    return {
+      'user_id': uid,
+      'attempt_key': _attemptKey(log),
+      'question_id': log.questionId,
+      'user_answer': log.userAnswer,
+      'is_correct': log.isCorrect,
+      'response_time_ms': log.responseTimeMs,
+      'answered_via': log.answeredVia,
+      'timestamp': log.timestamp,
+      'difficulty_level': log.difficultyLevel,
+      'flash_anzan_speed_ms': log.flashAnzanSpeedMs,
+      'question_text': log.questionText,
+      'created_at': (parsedDate ?? DateTime.now()).toUtc().toIso8601String(),
+    };
+  }
+
+  AttemptLog _attemptFromRow(Map<String, dynamic> row) {
+    return AttemptLog.fromMap({
+      'questionId': row['question_id'],
+      'userAnswer': row['user_answer'],
+      'isCorrect': row['is_correct'],
+      'responseTimeMs': row['response_time_ms'],
+      'answeredVia': row['answered_via'],
+      'timestamp': row['timestamp'],
+      'difficultyLevel': row['difficulty_level'],
+      'flashAnzanSpeedMs': row['flash_anzan_speed_ms'],
+      'questionText': row['question_text'],
+    });
+  }
+
+  Future<void> _writeAttemptLogs(
+    SupabaseClient client,
+    String uid,
+    Iterable<AttemptLog> logs,
+  ) async {
+    final rows = logs.map((log) => _attemptToRow(uid, log)).toList();
+    if (rows.isEmpty) return;
+    await client
+        .from('attempt_logs')
+        .upsert(rows, onConflict: 'user_id,attempt_key');
   }
 
   void _recordCloudError(Object error) {
-    _lastCloudSyncError = error is FirebaseException
-        ? '${error.code}: ${error.message ?? 'Firebase error'}'
-        : error.toString();
+    if (error is PostgrestException) {
+      _lastCloudSyncError = '${error.code ?? 'postgrest'}: ${error.message}';
+    } else if (error is AuthException) {
+      _lastCloudSyncError = 'auth: ${error.message}';
+    } else {
+      _lastCloudSyncError = error.toString();
+    }
   }
 }

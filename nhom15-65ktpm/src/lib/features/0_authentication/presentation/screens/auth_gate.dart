@@ -1,8 +1,8 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:soroban_kids_app/core/services/auth_service.dart';
 import 'package:soroban_kids_app/features/2_gamification_parent/presentation/screens/home_screen.dart';
 import 'package:soroban_kids_app/injection_container.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'auth_screen.dart';
 
 class AuthGate extends StatelessWidget {
@@ -10,10 +10,13 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authService = sl<AuthService>();
     return StreamBuilder<User?>(
-      stream: sl<AuthService>().authStateChanges,
+      initialData: authService.currentUser,
+      stream: authService.authStateChanges,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (snapshot.connectionState == ConnectionState.waiting &&
+            snapshot.data == null) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
@@ -37,7 +40,7 @@ class AuthGate extends StatelessWidget {
 
         final user = snapshot.data;
         if (user == null) return const AuthScreen();
-        return HomeScreen(key: ValueKey(user.uid));
+        return HomeScreen(key: ValueKey(user.id));
       },
     );
   }

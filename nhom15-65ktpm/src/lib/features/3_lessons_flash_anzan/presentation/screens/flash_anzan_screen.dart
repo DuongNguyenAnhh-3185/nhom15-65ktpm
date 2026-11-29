@@ -243,6 +243,8 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
           'Đáp án chính xác là $_expectedAnswer bé nhé!');
     }
 
+    final currentFlashLevel = _adaptiveEngine.state.currentDifficulty;
+
     // 1. Lưu bản ghi
     final log = AttemptLog(
       questionId: 'flash_${DateTime.now().millisecondsSinceEpoch}',
@@ -251,7 +253,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
       responseTimeMs: responseTime,
       answeredVia: method,
       timestamp: DateTime.now().toIso8601String(),
-      difficultyLevel: 3,
+      difficultyLevel: currentFlashLevel,
       flashAnzanSpeedMs: _flashSpeedMs,
       questionText: _numbers.map((n) => n > 0 ? '+$n' : '$n').join(' '),
     );
@@ -264,14 +266,12 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
       profile: profile,
       allLogs: allLogs,
     );
-    await _storageService.saveChildProfile(gamificationResult.updatedProfile);
 
     if (gamificationResult.newlyUnlockedBadges.isNotEmpty && mounted) {
       BadgeUnlockDialog.show(context, gamificationResult.newlyUnlockedBadges);
     }
 
     // 3. Gia sư thích ứng điều chỉnh tốc độ Flash Anzan theo cửa sổ trượt
-    final currentFlashLevel = _adaptiveEngine.state.currentDifficulty;
     final attempt = AttemptResult(
       isCorrect: _isCorrect,
       responseTimeMs: responseTime,

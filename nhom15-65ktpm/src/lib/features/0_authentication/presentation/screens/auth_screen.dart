@@ -1,8 +1,8 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:soroban_kids_app/core/constants/app_colors.dart';
 import 'package:soroban_kids_app/core/services/auth_service.dart';
 import 'package:soroban_kids_app/injection_container.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -93,8 +93,8 @@ class _AuthScreenState extends State<AuthScreen> {
           password: _passwordController.text,
         );
       }
-      // AuthGate listens to FirebaseAuth and opens HomeScreen automatically.
-    } on FirebaseAuthException catch (error) {
+      // AuthGate listens to Supabase Auth and opens HomeScreen automatically.
+    } on AuthException catch (error) {
       if (!mounted) return;
       setState(() => _submitError = _friendlyAuthError(error));
     } catch (_) {
@@ -105,28 +105,29 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  String _friendlyAuthError(FirebaseAuthException error) {
-    switch (error.code) {
-      case 'email-already-in-use':
-        return 'Email này đã có tài khoản. Hãy đăng nhập.';
-      case 'invalid-email':
-        return 'Địa chỉ email chưa hợp lệ.';
-      case 'weak-password':
-        return 'Mật khẩu chưa đủ mạnh. Hãy dùng ít nhất 8 ký tự.';
-      case 'user-not-found':
-      case 'wrong-password':
-      case 'invalid-credential':
-        return 'Email hoặc mật khẩu chưa chính xác.';
-      case 'too-many-requests':
-        return 'Bạn thử quá nhiều lần. Hãy đợi một lúc rồi thử lại.';
-      case 'network-request-failed':
-        return 'Không có kết nối mạng. Hãy kiểm tra Internet rồi thử lại.';
-      case 'operation-not-allowed':
-        return 'Firebase chưa bật đăng nhập Email/Mật khẩu. Hãy bật trong Firebase Console.';
-      default:
-        return error.message ??
-            'Không thể xác thực tài khoản. Vui lòng thử lại.';
+  String _friendlyAuthError(AuthException error) {
+    final msg = error.message.toLowerCase();
+    if (msg.contains('already registered') || msg.contains('already exists')) {
+      return 'Email này đã có tài khoản. Hãy đăng nhập.';
     }
+    if (msg.contains('invalid login credentials')) {
+      return 'Email hoặc mật khẩu chưa chính xác.';
+    }
+    if (msg.contains('email not confirmed')) {
+      return 'Email chưa được xác nhận. Hãy kiểm tra Gmail hoặc tắt Confirm Email trong Supabase Dashboard.';
+    }
+    if (msg.contains('password should be at least')) {
+      return 'Mật khẩu chưa đủ mạnh. Hãy dùng ít nhất 8 ký tự.';
+    }
+    if (msg.contains('rate limit') || msg.contains('too many requests')) {
+      return 'Bạn thử quá nhiều lần. Hãy đợi một lúc rồi thử lại.';
+    }
+    if (msg.contains('network') || msg.contains('socket')) {
+      return 'Không có kết nối mạng. Hãy kiểm tra Internet rồi thử lại.';
+    }
+    return error.message.isNotEmpty
+        ? error.message
+        : 'Không thể xác thực tài khoản. Vui lòng thử lại.';
   }
 
   void _toggleMode() {

@@ -98,8 +98,8 @@ Thay vì sử dụng các hình ảnh cố định thiếu linh hoạt, nhóm k�
 - `speech_to_text`: Ghi nhận âm thanh từ microphone thiết bị theo chuẩn âm vực tiếng nói trẻ nhỏ.
 - `HapticFeedback`: Tạo rung xúc giác nhẹ khi bung ngón tay hoặc chọn số, tạo cảm giác chạm vật lý sống động.
 
-### 2.4. Lưu trữ đám mây (Cloud Firebase) & Trực quan hóa dữ liệu
-- **Cloud Firebase (`firebase_core`, Cloud Firestore):** Hệ thống lưu trữ và đồng bộ dữ liệu trực tuyến trên nền tảng đám mây Google Firebase (Project: `nhom15-ccf0d`), đảm bảo đồng bộ hồ sơ của bé, chuỗi ngày học Streak, lịch sử làm bài tập và trạng thái huy hiệu xuyên suốt đa nền tảng (Web, Android, Windows).
+### 2.4. Lưu trữ đám mây (Supabase) & Trực quan hóa dữ liệu
+- **Supabase (`supabase_flutter`, Supabase Auth & PostgreSQL):** Hệ thống Backend-as-a-Service lưu trữ dữ liệu trên PostgreSQL (`child_profiles`, `attempt_logs`) bảo vệ bằng Row Level Security (`auth.uid() = user_id`), đồng bộ hồ sơ của bé, chuỗi ngày học Streak, cấp độ Flash Anzan và lịch sử làm bài tập xuyên suốt đa nền tảng (Web, Android, Windows) kết hợp bộ nhớ đệm cục bộ `shared_preferences`.
 - `fl_chart`: Thư viện biểu đồ phục vụ việc vẽ biểu đồ cột thống kê tiến bộ học tập tại Parent Dashboard.
 
 ---
