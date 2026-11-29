@@ -3,6 +3,7 @@
 **Học phần:** Phát Triển Ứng Dụng Di Động (PTUDDD) - Lớp 65KTPM  
 **Đề tài:** Ứng dụng học toán Finger Math (Toán ngón tay) tương tác hai bàn tay kết hợp AI trợ lý giọng nói cho trẻ 4–6 tuổi (Finger Math Kids App)  
 **Giảng viên hướng dẫn:** Thầy Đỗ Oanh Cường  
+**Link trải nghiệm trực tuyến (Live Demo):** https://nhom15-65ktpm-src.vercel.app  
 **Nhóm thực hiện:** Nhóm 15  
 - Dương Nguyên Anh (2351170569) - Nhóm trưởng
 - Phạm Duy Thái (2351060487) - Thành viên
