@@ -111,8 +111,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         children: [
                           Tooltip(
                             message: _storageService.lastCloudSyncError == null
-                                ? 'Dữ liệu đã đồng bộ với Firebase'
-                                : 'Chưa đồng bộ được dữ liệu. Kiểm tra cấu hình Firebase.',
+                                ? 'Dữ liệu đã đồng bộ với Supabase'
+                                : 'Chưa đồng bộ được dữ liệu. Kiểm tra cấu hình Supabase.',
                             child: Icon(
                               _storageService.lastCloudSyncError == null
                                   ? Icons.cloud_done_rounded

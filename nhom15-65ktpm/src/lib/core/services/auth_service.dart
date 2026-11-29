@@ -1,36 +1,46 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthService {
-  AuthService({FirebaseAuth? firebaseAuth})
-      : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance;
+  AuthService({SupabaseClient? supabaseClient})
+      : _explicitClient = supabaseClient;
 
-  final FirebaseAuth _firebaseAuth;
+  final SupabaseClient? _explicitClient;
 
-  late final Stream<User?> authStateChanges = _firebaseAuth.authStateChanges();
+  SupabaseClient get _client => _explicitClient ?? Supabase.instance.client;
 
-  User? get currentUser => _firebaseAuth.currentUser;
+  Stream<User?> get authStateChanges => _client.auth.onAuthStateChange
+      .map((authState) => authState.session?.user ?? _client.auth.currentUser);
+
+  User? get currentUser => _client.auth.currentUser;
 
   Future<void> register({
     required String parentName,
     required String email,
     required String password,
   }) async {
-    final credential = await _firebaseAuth.createUserWithEmailAndPassword(
+    final trimmedName = parentName.trim();
+    final response = await _client.auth.signUp(
       email: email.trim().toLowerCase(),
       password: password,
+      data: {'full_name': trimmedName},
     );
-    await credential.user?.updateDisplayName(parentName.trim());
+
+    if (response.session == null) {
+      throw const AuthException(
+        'Tài khoản đã được tạo nhưng cần xác nhận email (hoặc tắt Confirm Email trong Supabase Dashboard -> Authentication -> Providers -> Email).',
+      );
+    }
   }
 
   Future<void> signIn({
     required String email,
     required String password,
   }) async {
-    await _firebaseAuth.signInWithEmailAndPassword(
+    await _client.auth.signInWithPassword(
       email: email.trim().toLowerCase(),
       password: password,
     );
   }
 
-  Future<void> signOut() => _firebaseAuth.signOut();
+  Future<void> signOut() => _client.auth.signOut();
 }
