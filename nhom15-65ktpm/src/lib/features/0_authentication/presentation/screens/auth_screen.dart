@@ -34,7 +34,6 @@ class _AuthScreenState extends State<AuthScreen> {
 
   bool _isRegistering = false;
   bool _isSubmitting = false;
-  bool _isGoogleSubmitting = false;
   bool _hidePassword = true;
   bool _hideConfirmPassword = true;
   String? _submitError;
@@ -112,28 +111,6 @@ class _AuthScreenState extends State<AuthScreen> {
       setState(() => _submitError = 'Có lỗi xảy ra. Vui lòng thử lại.');
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
-    }
-  }
-
-  Future<void> _signInWithGoogle() async {
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _isGoogleSubmitting = true;
-      _submitError = null;
-    });
-
-    try {
-      await _authService.signInWithGoogle();
-    } on AuthException catch (error) {
-      if (!mounted) return;
-      setState(() => _submitError = _friendlyAuthError(error));
-    } catch (_) {
-      if (!mounted) return;
-      setState(
-        () => _submitError = 'Không thể đăng nhập bằng Google. Vui lòng thử lại.',
-      );
-    } finally {
-      if (mounted) setState(() => _isGoogleSubmitting = false);
     }
   }
 
@@ -382,7 +359,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isMobileLayout = screenWidth < 650;
-    final busy = _isSubmitting || _isGoogleSubmitting;
+    final busy = _isSubmitting;
 
     final formContent = Form(
       key: _formKey,
@@ -604,17 +581,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   )
                 : Text(_isRegistering ? 'ĐĂNG KÝ' : 'ĐĂNG NHẬP'),
           ),
-          const SizedBox(height: 16),
-          const _OrDivider(),
-          const SizedBox(height: 16),
-          _GoogleSignInButton(
-            label: _isRegistering
-                ? 'Đăng ký nhanh với Google'
-                : 'Tiếp tục với Google',
-            isLoading: _isGoogleSubmitting,
-            onPressed: busy ? null : _signInWithGoogle,
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Center(
             child: TextButton(
               onPressed: busy ? null : _toggleMode,
@@ -771,104 +738,6 @@ class _ChecklistItem extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _OrDivider extends StatelessWidget {
-  const _OrDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Row(
-      children: [
-        Expanded(child: Divider(color: Color(0xFFE2E8F0), thickness: 1)),
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            'Hoặc',
-            style: TextStyle(
-              color: Color(0xFF94A3B8),
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ),
-        Expanded(child: Divider(color: Color(0xFFE2E8F0), thickness: 1)),
-      ],
-    );
-  }
-}
-
-class _GoogleSignInButton extends StatelessWidget {
-  const _GoogleSignInButton({
-    required this.label,
-    required this.isLoading,
-    required this.onPressed,
-  });
-
-  final String label;
-  final bool isLoading;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF1E293B),
-        minimumSize: const Size.fromHeight(50),
-        side: const BorderSide(color: Color(0xFFCBD5E1), width: 1),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
-        textStyle: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      child: isLoading
-          ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const _GoogleLogoBadge(),
-                const SizedBox(width: 10),
-                Text(label),
-              ],
-            ),
-    );
-  }
-}
-
-class _GoogleLogoBadge extends StatelessWidget {
-  const _GoogleLogoBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 22,
-      height: 22,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        color: Colors.white,
-      ),
-      child: const Text(
-        'G',
-        style: TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w900,
-          color: Color(0xFF4285F4),
-          height: 1,
-        ),
-      ),
     );
   }
 }
