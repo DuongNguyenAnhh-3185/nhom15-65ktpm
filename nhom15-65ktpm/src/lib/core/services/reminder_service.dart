@@ -1,6 +1,9 @@
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/2_gamification_parent/domain/streak_calculator.dart';
 import '../../shared/entities/child_profile.dart';
+
+enum ReminderPrompt { learning, encouragement }
 
 class ReminderSettings {
   final bool enabled;
@@ -8,7 +11,7 @@ class ReminderSettings {
   final int minute;
 
   const ReminderSettings({
-    this.enabled = true,
+    this.enabled = false,
     this.hour = 19,
     this.minute = 0,
   });
@@ -29,13 +32,69 @@ class ReminderService {
   static const String _keyEnabled = 'daily_reminder_enabled';
   static const String _keyHour = 'daily_reminder_hour';
   static const String _keyMinute = 'daily_reminder_minute';
+  static const String _legacyOwnerKey = 'soroban_legacy_data_owner_uid';
 
-  /// Lấy cấu hình lịch nhắc nhở hằng ngày (mặc định 19:00)
+  static String _scopedKey(String key, String userId) => '${key}_$userId';
+
+  static String? get _currentUserId {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Lấy cấu hình theo tài khoản. Tài khoản mới mặc định tắt, giờ là 19:00.
   static Future<ReminderSettings> getSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    final enabled = prefs.getBool(_keyEnabled) ?? true;
-    final hour = prefs.getInt(_keyHour) ?? 19;
-    final minute = prefs.getInt(_keyMinute) ?? 0;
+
+    final userId = _currentUserId;
+    if (userId == null) return _readSettings(prefs);
+
+    final enabledKey = _scopedKey(_keyEnabled, userId);
+    final hourKey = _scopedKey(_keyHour, userId);
+    final minuteKey = _scopedKey(_keyMinute, userId);
+    final hasScopedSettings = prefs.containsKey(enabledKey) ||
+        prefs.containsKey(hourKey) ||
+        prefs.containsKey(minuteKey);
+    if (hasScopedSettings) {
+      return _readSettings(
+        prefs,
+        enabledKey: enabledKey,
+        hourKey: hourKey,
+        minuteKey: minuteKey,
+      );
+    }
+
+    // Giữ cài đặt cũ cho đúng tài khoản đã sở hữu dữ liệu local trước đây.
+    final hasLegacySettings = prefs.containsKey(_keyEnabled) ||
+        prefs.containsKey(_keyHour) ||
+        prefs.containsKey(_keyMinute);
+    final legacyOwner = prefs.getString(_legacyOwnerKey);
+    if ((legacyOwner == userId || legacyOwner == null) && hasLegacySettings) {
+      final settings = _readSettings(prefs);
+      await _writeSettings(
+        prefs,
+        settings,
+        enabledKey: enabledKey,
+        hourKey: hourKey,
+        minuteKey: minuteKey,
+      );
+      return settings;
+    }
+
+    return const ReminderSettings(enabled: false, hour: 19, minute: 0);
+  }
+
+  static ReminderSettings _readSettings(
+    SharedPreferences prefs, {
+    String enabledKey = _keyEnabled,
+    String hourKey = _keyHour,
+    String minuteKey = _keyMinute,
+  }) {
+    final enabled = prefs.getBool(enabledKey) ?? false;
+    final hour = prefs.getInt(hourKey) ?? 19;
+    final minute = prefs.getInt(minuteKey) ?? 0;
     return ReminderSettings(enabled: enabled, hour: hour, minute: minute);
   }
 
@@ -46,13 +105,85 @@ class ReminderService {
     int minute = 0,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyEnabled, enabled);
-    await prefs.setInt(_keyHour, hour);
-    await prefs.setInt(_keyMinute, minute);
+    final userId = _currentUserId;
+    await _writeSettings(
+      prefs,
+      ReminderSettings(enabled: enabled, hour: hour, minute: minute),
+      enabledKey:
+          userId == null ? _keyEnabled : _scopedKey(_keyEnabled, userId),
+      hourKey: userId == null ? _keyHour : _scopedKey(_keyHour, userId),
+      minuteKey:
+          userId == null ? _keyMinute : _scopedKey(_keyMinute, userId),
+    );
+  }
+
+  /// Ghi mặc định riêng cho tài khoản vừa đăng ký, không kế thừa tài khoản cũ.
+  static Future<void> initializeForNewAccount(String userId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _writeSettings(
+      prefs,
+      const ReminderSettings(enabled: false, hour: 19, minute: 0),
+      enabledKey: _scopedKey(_keyEnabled, userId),
+      hourKey: _scopedKey(_keyHour, userId),
+      minuteKey: _scopedKey(_keyMinute, userId),
+    );
+  }
+
+  static Future<void> _writeSettings(
+    SharedPreferences prefs,
+    ReminderSettings settings, {
+    required String enabledKey,
+    required String hourKey,
+    required String minuteKey,
+  }) async {
+    await prefs.setBool(enabledKey, settings.enabled);
+    await prefs.setInt(hourKey, settings.hour);
+    await prefs.setInt(minuteKey, settings.minute);
+  }
+
+  /// Hiển thị lời nhắc trong một giờ trước giờ học đến đúng giờ hẹn.
+  /// Sau giờ hẹn, hiển thị lời động viên đến khi bắt đầu khung nhắc ngày kế tiếp.
+  static ReminderPrompt? promptForHome({
+    required ReminderSettings settings,
+    required ChildProfile profile,
+    DateTime? now,
+  }) {
+    if (!settings.enabled) return null;
+
+    final currentTime = now ?? DateTime.now();
+    if (StreakCalculator.isCompletedToday(
+      profile.lastCompletedDate,
+      currentTime,
+    )) {
+      return null;
+    }
+
+    final todaySchedule = DateTime(
+      currentTime.year,
+      currentTime.month,
+      currentTime.day,
+      settings.hour,
+      settings.minute,
+    );
+    final reminderStarts = todaySchedule.subtract(const Duration(hours: 1));
+    if (!currentTime.isBefore(reminderStarts) &&
+        !currentTime.isAfter(todaySchedule)) {
+      return ReminderPrompt.learning;
+    }
+
+    final tomorrowSchedule = todaySchedule.add(const Duration(days: 1));
+    final tomorrowReminderStarts =
+        tomorrowSchedule.subtract(const Duration(hours: 1));
+    if (currentTime.isAfter(todaySchedule) &&
+        currentTime.isBefore(tomorrowReminderStarts)) {
+      return ReminderPrompt.encouragement;
+    }
+
+    return null;
   }
 
   /// Kiểm tra có hiển thị banner nhắc nhở in-app không:
-  /// Điều kiện: Đang bật nhắc nhở, giờ hiện tại >= giờ hẹn (19:00) và bé chưa hoàn thành bài tập hôm nay
+  /// Giữ lại điều kiện đến/sau giờ hẹn cho các nơi gọi cũ.
   static bool shouldShowInAppReminder({
     required ReminderSettings settings,
     required ChildProfile profile,

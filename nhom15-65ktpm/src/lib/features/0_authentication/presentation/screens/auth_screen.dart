@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:soroban_kids_app/core/constants/app_colors.dart';
 import 'package:soroban_kids_app/core/services/auth_service.dart';
+import 'package:soroban_kids_app/core/services/reminder_service.dart';
 import 'package:soroban_kids_app/injection_container.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -96,6 +97,10 @@ class _AuthScreenState extends State<AuthScreen> {
           email: email,
           password: _passwordController.text,
         );
+        final userId = _authService.currentUser?.id;
+        if (userId != null) {
+          await ReminderService.initializeForNewAccount(userId);
+        }
       } else {
         await _authService.signIn(
           email: email,
