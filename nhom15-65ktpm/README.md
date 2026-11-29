@@ -1,6 +1,8 @@
 # Nhóm 15 - Lớp 65KTPM
 ## Ứng Dụng Học Toán Finger Math Tương Tác Hai Bàn Tay Kết Hợp AI Trợ Lý Giọng Nói Cho Trẻ 4–6 Tuổi (Finger Math Kids App)
 
+> 🌐 **Trải nghiệm trực tiếp (Live Demo):** https://nhom15-65ktpm-src.vercel.app
+
 ---
 
 ### 1. Thông Tin Nhóm & Phân Công Nhiệm Vụ

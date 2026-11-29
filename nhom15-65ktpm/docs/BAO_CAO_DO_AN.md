@@ -11,6 +11,7 @@
 
 **Giảng viên hướng dẫn:** Thầy Đỗ Oanh Cường  
 **Nhóm sinh viên thực hiện:** NHÓM 15  
+**Link trải nghiệm trực tuyến (Live Demo):** https://nhom15-65ktpm-src.vercel.app  
 
 | STT | Mã Sinh Viên (MSSV) | Họ và Tên | Vai Trò | Mức Độ Hoàn Thành |
 | :---: | :---: | :--- | :--- | :---: |
