@@ -40,3 +40,14 @@ Pods/
 *~
 .DS_Store
 Thumbs.db
+
+# Temp, logs & Python cache
+*.tmp
+*.bak
+*.orig
+*.log
+*.pyc
+__pycache__/
+.pytest_cache/
+.venv/
+BAO_CAO_THONG_KE_*.md
