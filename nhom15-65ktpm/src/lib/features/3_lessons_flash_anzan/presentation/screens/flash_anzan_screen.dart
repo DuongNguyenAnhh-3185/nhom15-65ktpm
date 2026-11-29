@@ -12,6 +12,7 @@ import 'package:soroban_kids_app/features/4_ai_voice_tutor/presentation/widgets/
 import 'package:soroban_kids_app/features/question_generator/domain/question_generator.dart';
 import 'package:soroban_kids_app/injection_container.dart';
 import 'package:soroban_kids_app/shared/entities/attempt_log.dart';
+import 'package:soroban_kids_app/shared/widgets/panda_mascot.dart';
 
 enum FlashState {
   idle,
@@ -133,10 +134,15 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
     _runCountdown(token);
   }
 
-  Future<void> _playCountdownCue() async {
+  Future<void> _playCountdownCue({bool isStart = false}) async {
     try {
-      await SystemSound.play(SystemSoundType.click);
-      await HapticFeedback.selectionClick();
+      if (isStart) {
+        await _audioService.playCorrectAnswerSound();
+      } else {
+        await _audioService.playBeadClick();
+        await SystemSound.play(SystemSoundType.click);
+        await HapticFeedback.selectionClick();
+      }
     } catch (_) {
       // The browser or device may not provide a system countdown cue.
     }
@@ -151,6 +157,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
         _runCountdown(token);
       } else {
         setState(() => _state = FlashState.starting);
+        unawaited(_playCountdownCue(isStart: true));
         _audioService.speak('Bắt đầu!');
         _flashTimer = Timer(const Duration(milliseconds: 700), () {
           if (!mounted || token != _sessionToken) return;
@@ -198,7 +205,7 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
             _state = FlashState.waitingAnswer;
             _questionStartTime = DateTime.now();
           });
-          _audioService.speak('Bằng:');
+          _audioService.speak('Kết quả bằng bao nhiêu nhỉ?');
         }
       });
     });
@@ -533,6 +540,12 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
           ),
           actions: [
             _buildTopRightXpBar(),
+            IconButton(
+              tooltip: 'Thông số tốc độ & cấp độ (Phụ huynh)',
+              onPressed: _showParentSpeedInfoDialog,
+              icon: const Icon(Icons.tune_rounded),
+              color: AppColors.textLight,
+            ),
           ],
         ),
         body: SafeArea(
@@ -544,66 +557,6 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    if (_state == FlashState.countdown ||
-                        _state == FlashState.starting) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.accentOrange.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(
-                            color:
-                                AppColors.accentOrange.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _state == FlashState.countdown
-                                  ? Icons.timer_rounded
-                                  : Icons.play_circle_fill_rounded,
-                              color: AppColors.accentOrange,
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              _state == FlashState.countdown
-                                  ? 'SẴN SÀNG: $_countdownValue'
-                                  : 'BẮT ĐẦU!',
-                              style: const TextStyle(
-                                color: AppColors.accentOrange,
-                                fontSize: 20,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-
-                    // Thẻ số câu, cấp độ & tốc độ hiện tại
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppColors.accentPurple.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        'Số câu: ${_sessionResults.length} • Cấp ${_progression.currentLevel}/10 • ${_progression.termCount} số • ${_flashSpeedMs}ms',
-                        style: const TextStyle(
-                          color: AppColors.accentPurple,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-
                     // Màn hình hiển thị số chớp
                     Container(
                       width: double.infinity,
@@ -789,6 +742,45 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
       );
     }
 
+    if (_state == FlashState.countdown) {
+      final ringProgress = _countdownValue / 3.0;
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 124,
+            height: 124,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  width: 124,
+                  height: 124,
+                  child: CircularProgressIndicator(
+                    value: ringProgress,
+                    strokeWidth: 10,
+                    backgroundColor:
+                        AppColors.accentOrange.withValues(alpha: 0.16),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      AppColors.accentOrange,
+                    ),
+                  ),
+                ),
+                Text(
+                  '$_countdownValue',
+                  style: const TextStyle(
+                    fontSize: 58,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.accentOrange,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
     if (_state == FlashState.starting) {
       return const Text(
         'BẮT ĐẦU!',
@@ -815,12 +807,37 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
     if (_state == FlashState.pause) return const SizedBox.shrink();
 
     if (_state == FlashState.waitingAnswer) {
-      return const Text(
-        '= ?',
-        style: TextStyle(
-            fontSize: 92,
-            fontWeight: FontWeight.w900,
-            color: AppColors.accentOrange),
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const PandaMascot(
+                expression: PandaExpression.encouraging,
+                size: 62,
+              ),
+              const SizedBox(width: 14),
+              const Text(
+                '= ?',
+                style: TextStyle(
+                  fontSize: 78,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.accentOrange,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Kết quả bằng bao nhiêu nhỉ?',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+            ),
+          ),
+        ],
       );
     }
 
@@ -837,23 +854,21 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
   Widget _buildQuickAnswerButtons() {
     final opts = <int>{_expectedAnswer};
     final random = Random();
-    for (final offset in [-3, -2, -1, 1, 2, 3]) {
+    final offsets = [-3, -2, -1, 1, 2, 3]..shuffle(random);
+    for (final offset in offsets) {
+      if (opts.length >= 5) break;
       final candidate = _expectedAnswer + offset;
       if (candidate >= 0 && candidate <= 99) opts.add(candidate);
     }
-    while (opts.length < 4) {
+    while (opts.length < 5) {
       opts.add(random.nextInt(100));
     }
-    final list = opts.toList()..shuffle();
+    final list = opts.toList()..sort();
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        const spacing = 8.0;
-        final columnCount = constraints.maxWidth >= 500
-            ? 7
-            : constraints.maxWidth >= 360
-                ? 4
-                : 3;
+        const spacing = 10.0;
+        final columnCount = constraints.maxWidth >= 420 ? 5 : 3;
         final buttonWidth =
             (constraints.maxWidth - spacing * (columnCount - 1)) / columnCount;
 
@@ -869,17 +884,17 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
                   backgroundColor: Colors.white,
                   foregroundColor: AppColors.primary,
                   elevation: 2,
-                  minimumSize: Size(buttonWidth, 50),
+                  minimumSize: Size(buttonWidth, 58),
                   padding: EdgeInsets.zero,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                 ),
                 onPressed: () => _submitAnswer(n),
                 child: Text(
                   '$n',
                   style: const TextStyle(
-                    fontSize: 22,
+                    fontSize: 24,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -888,6 +903,41 @@ class _FlashAnzanScreenState extends State<FlashAnzanScreen> {
           }).toList(),
         );
       },
+    );
+  }
+
+  void _showParentSpeedInfoDialog() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('⚙️ Thông số Flash Anzan'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('• Cấp độ hiện tại: Cấp ${_progression.currentLevel} / 10'),
+            const SizedBox(height: 6),
+            Text('• Số lượng số chớp: ${_progression.termCount} số / câu'),
+            const SizedBox(height: 6),
+            Text('• Tốc độ chớp số: $_flashSpeedMs ms / nhịp'),
+            const SizedBox(height: 6),
+            Text(
+              _progression.isMaxLevel
+                  ? '• Tiến độ: Đã đạt cấp tối đa (Lv 10)'
+                  : '• Tiến độ lên cấp: ${_progression.currentXp}/${_progression.requiredXp} câu đúng',
+            ),
+            const SizedBox(height: 6),
+            Text('• Đã hoàn thành trong phiên: ${_sessionResults.length} câu'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Đóng'),
+          ),
+        ],
+      ),
     );
   }
 
