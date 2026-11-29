@@ -42,5 +42,13 @@ class AuthService {
     );
   }
 
+  Future<void> signInWithGoogle() async {
+    await _client.auth.signInWithOAuth(OAuthProvider.google);
+  }
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _client.auth.resetPasswordForEmail(email.trim().toLowerCase());
+  }
+
   Future<void> signOut() => _client.auth.signOut();
 }
