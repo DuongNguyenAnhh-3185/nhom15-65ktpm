@@ -63,11 +63,21 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
   }
 
   Future<void> _toggleReminder(bool enabled) async {
-    await ReminderService.saveSettings(
+    final saved = await ReminderService.saveSettings(
       enabled: enabled,
       hour: _reminderSettings.hour,
       minute: _reminderSettings.minute,
     );
+    if (!saved || !mounted) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cần cho phép thông báo trong Android để bật nhắc học.'),
+          ),
+        );
+      }
+      return;
+    }
     setState(() {
       _reminderSettings = ReminderSettings(
         enabled: enabled,
@@ -75,6 +85,67 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
         minute: _reminderSettings.minute,
       );
     });
+  }
+
+  Future<void> _chooseReminderTime() async {
+    final selectedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: _reminderSettings.hour,
+        minute: _reminderSettings.minute,
+      ),
+      helpText: 'Chọn giờ nhắc học mỗi ngày',
+    );
+    if (selectedTime == null || !mounted) return;
+
+    final saved = await ReminderService.saveSettings(
+      enabled: _reminderSettings.enabled,
+      hour: selectedTime.hour,
+      minute: selectedTime.minute,
+    );
+    if (!saved) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cần cho phép thông báo trong Android để bật nhắc học.'),
+          ),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _reminderSettings = ReminderSettings(
+        enabled: _reminderSettings.enabled,
+        hour: selectedTime.hour,
+        minute: selectedTime.minute,
+      );
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Đã đổi giờ nhắc học thành ${_reminderSettings.timeFormatted}.',
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editChildProfile() async {
+    final profile = _profile;
+    if (profile == null) return;
+
+    final updatedProfile = await showDialog<ChildProfile>(
+      context: context,
+      builder: (_) => _EditChildProfileDialog(profile: profile),
+    );
+    if (updatedProfile == null || !mounted) return;
+
+    await _storageService.saveChildProfile(updatedProfile);
+    if (!mounted) return;
+    setState(() => _profile = updatedProfile);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Đã cập nhật thông tin của bé.')),
+    );
   }
 
   List<AttemptLog> get _filteredLogs {
@@ -287,6 +358,11 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'Chỉnh sửa thông tin của bé',
+            onPressed: _editChildProfile,
+            icon: const Icon(Icons.edit_outlined),
           ),
         ],
       ),
@@ -564,8 +640,8 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Lịch Nhắc Học Cố Định 19:00',
+                Text(
+                  'Nhắc học mỗi ngày lúc ${_reminderSettings.timeFormatted}',
                   style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 16,
@@ -576,6 +652,15 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
                   _reminderSettings.statusText,
                   style:
                       const TextStyle(fontSize: 13, color: AppColors.textLight),
+                ),
+                TextButton.icon(
+                  onPressed: _chooseReminderTime,
+                  icon: const Icon(Icons.schedule_rounded, size: 18),
+                  label: const Text('Đổi giờ'),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.only(top: 8, bottom: 0),
+                    visualDensity: VisualDensity.compact,
+                  ),
                 ),
               ],
             ),
@@ -835,6 +920,99 @@ class _ParentDashboardScreenState extends State<ParentDashboardScreen> {
         color: isSelected ? AppColors.buttonPrimaryOutline : AppColors.outline,
       ),
       onSelected: (_) => setState(() => _logFilter = value),
+    );
+  }
+}
+
+class _EditChildProfileDialog extends StatefulWidget {
+  const _EditChildProfileDialog({required this.profile});
+
+  final ChildProfile profile;
+
+  @override
+  State<_EditChildProfileDialog> createState() =>
+      _EditChildProfileDialogState();
+}
+
+class _EditChildProfileDialogState extends State<_EditChildProfileDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _ageController;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.profile.name);
+    _ageController = TextEditingController(text: '${widget.profile.age}');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _ageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Thông tin của bé'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              controller: _nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Tên của bé',
+                hintText: 'Nhập tên bé',
+                prefixIcon: Icon(Icons.person_outline),
+              ),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Vui lòng nhập tên của bé'
+                  : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _ageController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Tuổi',
+                suffixText: 'tuổi',
+                prefixIcon: Icon(Icons.cake_outlined),
+              ),
+              validator: (value) {
+                final age = int.tryParse(value?.trim() ?? '');
+                if (age == null || age < 1 || age > 18) {
+                  return 'Tuổi phải từ 1 đến 18';
+                }
+                return null;
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!_formKey.currentState!.validate()) return;
+            Navigator.of(context).pop(
+              widget.profile.copyWith(
+                name: _nameController.text.trim(),
+                age: int.parse(_ageController.text.trim()),
+              ),
+            );
+          },
+          child: const Text('Lưu'),
+        ),
+      ],
     );
   }
 }

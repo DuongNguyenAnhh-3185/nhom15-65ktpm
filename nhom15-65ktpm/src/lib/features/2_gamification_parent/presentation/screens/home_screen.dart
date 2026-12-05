@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:soroban_kids_app/features/1_abacus_engine/presentation/controllers/finger_math_controller.dart';
@@ -23,6 +26,13 @@ import '../../../../shared/widgets/mascot_bubble.dart';
 import '../../../../shared/widgets/panda_mascot.dart';
 import 'parent_dashboard_screen.dart';
 
+class _LateReminderMessage {
+  const _LateReminderMessage(this.title, this.subtitle);
+
+  final String title;
+  final String subtitle;
+}
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -30,32 +40,112 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  static const List<_LateReminderMessage> _lateReminderMessages = [
+    _LateReminderMessage(
+      'Không bao giờ là quá muộn để học!',
+      'Cùng bé ôn tập nhẹ nhàng vài phút trước khi nghỉ ngơi nhé.',
+    ),
+    _LateReminderMessage(
+      'Hôm nay mình vẫn kịp học một chút!',
+      'Chỉ vài phút luyện tập cũng rất đáng khen. Bé cùng bắt đầu nhé!',
+    ),
+    _LateReminderMessage(
+      'Muộn một chút cũng không sao!',
+      'Mình cùng ôn tập thật nhẹ nhàng rồi nghỉ ngơi nhé.',
+    ),
+    _LateReminderMessage(
+      'Bé sẵn sàng là mình bắt đầu thôi!',
+      'Một bài ngắn trước giờ nghỉ cũng giúp bé tiến bộ mỗi ngày.',
+    ),
+    _LateReminderMessage(
+      'Cố gắng thêm một chút nhé, bé!',
+      'Mỗi lần luyện tập đều giúp bé giỏi hơn. Cùng làm một bài nhỏ nào!',
+    ),
+  ];
+
   final AudioService _audioService = sl<AudioService>();
   final AuthService? _authService =
       sl.isRegistered<AuthService>() ? sl<AuthService>() : null;
   final StorageService _storageService = sl<StorageService>();
   ChildProfile? _profile;
+  ReminderSettings _reminderSettings = const ReminderSettings();
+  ReminderPrompt? _reminderPrompt;
+  _LateReminderMessage _lateReminderMessage = _lateReminderMessages.first;
+  int? _lastLateReminderIndex;
   bool _showReminderBanner = false;
+  Timer? _reminderTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _reminderTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _refreshReminderPrompt(),
+    );
     _loadProfile();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _reminderTimer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadProfile();
   }
 
   Future<void> _loadProfile() async {
     final profile = await _storageService.getChildProfile();
     final reminderSettings = await ReminderService.getSettings();
-    final showReminder = ReminderService.shouldShowInAppReminder(
+    final prompt = ReminderService.promptForHome(
       settings: reminderSettings,
       profile: profile,
     );
+    final lateReminderMessage = prompt == ReminderPrompt.encouragement
+        ? _pickLateReminderMessage()
+        : _lateReminderMessage;
 
     if (!mounted) return;
     setState(() {
       _profile = profile;
-      _showReminderBanner = showReminder;
+      _reminderSettings = reminderSettings;
+      _reminderPrompt = prompt;
+      _lateReminderMessage = lateReminderMessage;
+      _showReminderBanner = prompt != null;
+    });
+  }
+
+  _LateReminderMessage _pickLateReminderMessage() {
+    final nextIndex = math.Random().nextInt(_lateReminderMessages.length);
+    final index = nextIndex == _lastLateReminderIndex
+        ? (nextIndex + 1) % _lateReminderMessages.length
+        : nextIndex;
+    _lastLateReminderIndex = index;
+    return _lateReminderMessages[index];
+  }
+
+  void _refreshReminderPrompt() {
+    final profile = _profile;
+    if (profile == null) return;
+
+    final prompt = ReminderService.promptForHome(
+      settings: _reminderSettings,
+      profile: profile,
+    );
+    if (prompt == _reminderPrompt) return;
+    final lateReminderMessage = prompt == ReminderPrompt.encouragement
+        ? _pickLateReminderMessage()
+        : _lateReminderMessage;
+
+    setState(() {
+      _reminderPrompt = prompt;
+      _lateReminderMessage = lateReminderMessage;
+      _showReminderBanner = prompt != null;
     });
   }
 
@@ -378,11 +468,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildReminderBanner() {
+    final isLate = _reminderPrompt == ReminderPrompt.encouragement;
     return KidStatusBanner(
       status: KidStatusType.warning,
-      iconEmoji: '⏰',
-      title: 'Đã đến giờ luyện tập!',
-      subtitle: 'Cùng học để duy trì chuỗi ngày nhé!',
+      iconEmoji: isLate ? '🌙' : '⏰',
+      title: isLate
+          ? _lateReminderMessage.title
+          : 'Sắp đến giờ học ${_reminderSettings.timeFormatted}!',
+      subtitle: isLate
+          ? _lateReminderMessage.subtitle
+          : 'Cùng học vài phút trước giờ hẹn để duy trì chuỗi ngày nhé!',
       actionLabel: 'Bắt đầu ngay',
       onAction: () => _openLesson(1),
       onDismiss: () => setState(() => _showReminderBanner = false),
