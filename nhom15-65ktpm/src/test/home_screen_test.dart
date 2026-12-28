@@ -41,6 +41,9 @@ class _TestAudioService implements AudioService {
 
   @override
   Future<void> speak(String text) async {}
+
+  @override
+  Future<void> speakWithRate(String text, double speechRate) async {}
 }
 
 class _TestAuthService implements AuthService {
