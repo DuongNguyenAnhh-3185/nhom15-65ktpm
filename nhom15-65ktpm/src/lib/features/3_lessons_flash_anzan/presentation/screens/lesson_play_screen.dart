@@ -35,13 +35,14 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
   final QuestionGenerator _generator = QuestionGenerator();
 
   late final AnimationController _confettiController;
-  late final FingerMathController _fingerController;
+  late FingerMathController _fingerController;
   late final AdaptiveLearningEngine _adaptiveEngine;
   late SorobanQuestion _question;
+  late int _currentLevel;
 
   DateTime _questionStartTime = DateTime.now();
 
-  bool get _isLevel2 => widget.level == 2;
+  bool get _isLevel2 => _currentLevel == 2;
 
   bool _showHint = false;
   bool _hasCheckedAnswer = false;
@@ -53,6 +54,7 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
   int _streakMultiplier = 1;
 
   String _adaptiveFeedbackMessage = '';
+  String _voiceStatusMessage = '';
 
   final List<_QuestionSessionResult> _sessionResults = [];
 
@@ -63,9 +65,11 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
+    _currentLevel = widget.level.clamp(1, 2);
     _adaptiveEngine = AdaptiveLearningEngine(
+      maxDifficulty: 2,
       initialState: AdaptiveState(
-        currentDifficulty: widget.level,
+        currentDifficulty: _currentLevel,
         isFingerGuideEnabled: false,
       ),
     );
@@ -84,6 +88,17 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
   }
 
   void _loadQuestion({bool isFirstQuestion = false}) {
+    final adaptedLevel = _adaptiveEngine.state.currentDifficulty.clamp(1, 2);
+    if (adaptedLevel != _currentLevel) {
+      _currentLevel = adaptedLevel;
+      final oldController = _fingerController;
+      _fingerController = FingerMathController(showLeftHand: _isLevel2);
+      // Trì hoãn dispose đến sau frame hiện tại để AnimatedBuilder gỡ listener an toàn.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        oldController.dispose();
+      });
+    }
+
     _question = _generator.generateForLevel(
       _isLevel2 ? QuestionLevel.friendRules : QuestionLevel.basic,
     );
@@ -101,6 +116,7 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
     _pointsEarned = 0;
     _streakMultiplier = 1;
     _adaptiveFeedbackMessage = '';
+    _voiceStatusMessage = '';
 
     _questionStartTime = DateTime.now();
 
@@ -147,7 +163,7 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
       responseTimeMs: responseTime,
       answeredVia: voiceAnswer != null ? 'voice' : 'abacus_touch',
       timestamp: DateTime.now().toIso8601String(),
-      difficultyLevel: widget.level,
+      difficultyLevel: _currentLevel,
       questionText: '${_question.formulaExpression} = ?',
     );
 
@@ -188,7 +204,7 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
         isCorrect: isCorrect,
         responseTimeMs: responseTime,
         mode: PracticeMode.fingerMath,
-        difficultyLevel: widget.level,
+        difficultyLevel: _currentLevel,
       );
       final decision = _adaptiveEngine.processAttempt(attempt);
 
@@ -240,7 +256,7 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
         isCorrect: false,
         responseTimeMs: responseTime,
         mode: PracticeMode.fingerMath,
-        difficultyLevel: widget.level,
+        difficultyLevel: _currentLevel,
       );
       _adaptiveEngine.processAttempt(attempt);
     }
@@ -376,6 +392,7 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
       _hasCheckedAnswer = false;
       _answeredCorrectly = false;
       _isProcessingAnswer = false;
+      _voiceStatusMessage = '';
       _questionStartTime = DateTime.now();
     });
   }
@@ -654,7 +671,7 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
                                 controller: _fingerController,
                                 height: handBoardHeight,
                                 showLiveValue: true,
-                                isGuideEnabled:
+                                isGuideEnabled: _showHint ||
                                     _adaptiveEngine.state.isFingerGuideEnabled,
                               ),
                             ),
@@ -678,12 +695,31 @@ class _LessonPlayScreenState extends State<LessonPlayScreen>
                                   );
                                 },
                                 onStatusChanged: (status) {
-                                  // Cập nhật trạng thái nếu cần
+                                  if (mounted) {
+                                    setState(
+                                      () => _voiceStatusMessage = status,
+                                    );
+                                  }
                                 },
                               ),
                             ),
-                            if (_adaptiveFeedbackMessage.isNotEmpty &&
-                                !_answeredCorrectly)
+                            if (_voiceStatusMessage.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 2,
+                                ),
+                                child: Text(
+                                  _voiceStatusMessage,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: AppColors.textLight,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            if (_adaptiveFeedbackMessage.isNotEmpty)
                               Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 20,
