@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/services/audio_service.dart';
@@ -37,9 +39,12 @@ typedef AiMicButton = VoiceAnswerMicButton;
 
 class _VoiceAnswerMicButtonState extends State<VoiceAnswerMicButton>
     with SingleTickerProviderStateMixin {
+  static const String _localeId = 'vi-VN';
+
   late stt.SpeechToText _speech;
   VoiceMicState _state = VoiceMicState.idle;
   String _recognizedWords = '';
+  bool _hasHandledCurrentSession = false;
   late AnimationController _animController;
 
   @override
@@ -54,6 +59,15 @@ class _VoiceAnswerMicButtonState extends State<VoiceAnswerMicButton>
 
   @override
   void dispose() {
+    if (_state == VoiceMicState.listening && _speech.isListening) {
+      unawaited(_speech.cancel());
+    }
+    if (_speech.errorListener == _onSpeechError) {
+      _speech.errorListener = null;
+    }
+    if (_speech.statusListener == _onSpeechStatus) {
+      _speech.statusListener = null;
+    }
     _animController.dispose();
     super.dispose();
   }
@@ -73,209 +87,211 @@ class _VoiceAnswerMicButtonState extends State<VoiceAnswerMicButton>
     return null;
   }
 
+  void _onSpeechError(SpeechRecognitionError val) {
+    if (!mounted) return;
+    if (_hasHandledCurrentSession) return;
+    _setState(VoiceMicState.error);
+    widget.onStatusChanged?.call('Lỗi nhận diện giọng nói: ${val.errorMsg}');
+    widget.onError?.call(val.errorMsg);
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted && _state == VoiceMicState.error) {
+        _setState(VoiceMicState.idle);
+      }
+    });
+  }
+
+  void _onSpeechStatus(String val) {
+    if (!mounted) return;
+    if (val == stt.SpeechToText.doneStatus) {
+      if (_state == VoiceMicState.listening && !_hasHandledCurrentSession) {
+        // Chờ ngắn để finalResult (nếu đến ngay sau status done) được ưu tiên.
+        Future.delayed(const Duration(milliseconds: 250), () {
+          if (!mounted ||
+              _hasHandledCurrentSession ||
+              _state != VoiceMicState.listening) {
+            return;
+          }
+          if (_recognizedWords.trim().isNotEmpty) {
+            _handleFinalTranscript(_recognizedWords);
+          } else {
+            _setState(VoiceMicState.idle);
+            widget.onStatusChanged?.call('Chưa nghe rõ giọng bé, thử lại nhé!');
+          }
+        });
+      }
+    }
+  }
+
+  void _triggerHint(String rawSpeech) {
+    _hasHandledCurrentSession = true;
+    _setState(VoiceMicState.hintShown);
+
+    // Tránh cắt tiếng lẫn nhau khi màn hình cha tự phát câu hướng dẫn chi tiết.
+    if (widget.onHintRequested != null) {
+      widget.onHintRequested!(rawSpeech);
+    } else {
+      _getAudioService()?.speak('Không sao đâu bé nhé, cùng xem gợi ý nào!');
+    }
+
+    widget.onStatusChanged
+        ?.call('Đừng lo bé nhé! Xem gợi ý thị phạm nào! 💡');
+
+    Future.delayed(const Duration(milliseconds: 2500), () {
+      if (mounted && _state == VoiceMicState.hintShown) {
+        _setState(VoiceMicState.idle);
+      }
+    });
+  }
+
+  void _handleFinalTranscript(String rawSpeech) {
+    if (_hasHandledCurrentSession) return;
+    final trimmed = rawSpeech.trim();
+    if (trimmed.isEmpty) {
+      _hasHandledCurrentSession = true;
+      _setState(VoiceMicState.idle);
+      widget.onStatusChanged?.call('Chưa nghe rõ giọng bé, thử lại nhé!');
+      return;
+    }
+
+    final extraction = VietnameseNumberExtractor.extract(trimmed);
+
+    // 1. Nếu bé nói "con không biết", "chịu", "khó quá", "bỏ qua" -> Kích hoạt gợi ý
+    if (extraction.isUnknown) {
+      _triggerHint(trimmed);
+      return;
+    }
+
+    // 2. Nếu trích xuất được số đáp án 0-99
+    if (extraction.isNumber && extraction.value != null) {
+      _hasHandledCurrentSession = true;
+      _setState(VoiceMicState.processing);
+      widget.onStatusChanged?.call('Đã nhận diện: ${extraction.value}');
+      widget.onAnswerDetected(extraction.value!, trimmed);
+      _setState(VoiceMicState.idle);
+      return;
+    }
+
+    // 3. Không tìm thấy số hợp lệ trong phạm vi 0-99
+    _hasHandledCurrentSession = true;
+    _setState(VoiceMicState.idle);
+    widget.onStatusChanged
+        ?.call('Không tìm thấy số 0–99 trong câu: "$trimmed"');
+  }
+
   Future<void> _toggleListening() async {
     if (_state == VoiceMicState.listening || _speech.isListening) {
       await _speech.stop();
-      _setState(VoiceMicState.idle);
-      widget.onStatusChanged?.call('Đã dừng nghe.');
+      if (!mounted) return;
+      if (!_hasHandledCurrentSession && _recognizedWords.trim().isNotEmpty) {
+        _handleFinalTranscript(_recognizedWords);
+      } else if (_state == VoiceMicState.listening) {
+        _setState(VoiceMicState.idle);
+        widget.onStatusChanged?.call('Đã dừng nghe.');
+      }
       return;
     }
 
     bool available = false;
     try {
       available = await _speech.initialize(
-        onError: (val) {
-          if (!mounted) return;
-          _setState(VoiceMicState.error);
-          widget.onStatusChanged
-              ?.call('Lỗi nhận diện giọng nói: ${val.errorMsg}');
-          widget.onError?.call(val.errorMsg);
-          Future.delayed(const Duration(seconds: 2), () {
-            if (mounted && _state == VoiceMicState.error) {
-              _setState(VoiceMicState.idle);
-            }
-          });
-        },
-        onStatus: (val) {
-          if (!mounted) return;
-          if (val == 'done' || val == 'notListening') {
-            if (_state == VoiceMicState.listening) {
-              _setState(VoiceMicState.idle);
-            }
-          }
-        },
+        onError: _onSpeechError,
+        onStatus: _onSpeechStatus,
       );
+      if (available) {
+        // SpeechToText là singleton: initialize() bỏ qua cập nhật listener khi đã init trước đó.
+        _speech.errorListener = _onSpeechError;
+        _speech.statusListener = _onSpeechStatus;
+      }
     } catch (_) {
       available = false;
     }
 
     if (!mounted) return;
 
-    if (available) {
-      if (_speech.isListening) {
-        await _speech.stop();
-      }
-      _setState(VoiceMicState.listening);
-      _recognizedWords = '';
-      widget.onStatusChanged?.call('Đang lắng nghe bé nói...');
+    if (!available) {
+      // Fallback khi trình duyệt / máy ảo không có quyền hoặc không hỗ trợ Speech API
+      _showVoiceSimulationDialog();
+      return;
+    }
 
+    if (_speech.isListening) {
+      await _speech.stop();
+    }
+
+    _hasHandledCurrentSession = false;
+    _recognizedWords = '';
+    _setState(VoiceMicState.listening);
+    widget.onStatusChanged?.call('Đang lắng nghe bé nói...');
+
+    try {
       await _speech.listen(
         listenOptions: stt.SpeechListenOptions(
-          localeId: 'vi_VN',
+          // Chuẩn BCP-47 'vi-VN' chạy đúng trên cả Web Chrome lẫn Android/iOS.
+          localeId: _localeId,
+          partialResults: true,
+          cancelOnError: false,
           listenFor: const Duration(seconds: 10),
-          pauseFor: const Duration(seconds: 4),
+          pauseFor: const Duration(seconds: 3),
         ),
         onResult: (result) {
           if (!mounted) return;
-          if (_state != VoiceMicState.listening) return;
+          if (_state != VoiceMicState.listening || _hasHandledCurrentSession) {
+            return;
+          }
           _recognizedWords = result.recognizedWords;
           widget.onStatusChanged?.call('Bé vừa nói: "$_recognizedWords"');
 
+          // Chỉ nhận câu từ chối ngay khi nghe rõ cụm không mơ hồ (tránh khớp sớm "con không" -> 0).
           final extraction =
               VietnameseNumberExtractor.extract(_recognizedWords);
-
-          // 1. Nếu bé nói "con không biết", "chịu", "khó quá", "bỏ qua" -> Kích hoạt gợi ý
           if (extraction.isUnknown) {
-            _speech.stop();
-            _setState(VoiceMicState.hintShown);
-
-            // Đọc phản hồi thân thiện bằng giọng nói tiếng Việt (vi-VN)
-            _getAudioService()
-                ?.speak('Không sao đâu bé nhé, cùng xem gợi ý nào!');
-
-            widget.onStatusChanged
-                ?.call('Đừng lo bé nhé! Xem gợi ý thị phạm nào! 💡');
-            widget.onHintRequested?.call(_recognizedWords);
-
-            Future.delayed(const Duration(milliseconds: 2500), () {
-              if (mounted && _state == VoiceMicState.hintShown) {
-                _setState(VoiceMicState.idle);
-              }
-            });
+            unawaited(_speech.stop());
+            _triggerHint(_recognizedWords);
             return;
           }
 
-          // 2. Nếu trích xuất được số đáp án
-          if (extraction.isNumber && extraction.value != null) {
-            _speech.stop();
-            _setState(VoiceMicState.processing);
-            widget.onStatusChanged?.call('Đã nhận diện: ${extraction.value}');
-
-            widget.onAnswerDetected(extraction.value!, _recognizedWords);
-            _setState(VoiceMicState.idle);
+          // Chờ kết quả cuối (finalResult) để tránh chốt sớm khi bé đang đọc "hai mươi lăm" -> "hai".
+          if (result.finalResult) {
+            unawaited(_speech.stop());
+            _handleFinalTranscript(_recognizedWords);
           }
         },
       );
-    } else {
-      // Fallback khi trình duyệt / máy ảo không có quyền hoặc không hỗ trợ Web Speech API
+    } catch (_) {
+      if (!mounted) return;
+      _setState(VoiceMicState.idle);
       _showVoiceSimulationDialog();
     }
   }
 
-  /// Hộp thoại mô phỏng phát ngôn trực quan giúp test nhanh trên Desktop/Web
+  /// Hộp thoại mô phỏng phát ngôn trực quan giúp test nhanh trên Desktop/Web/Android Emulator
   void _showVoiceSimulationDialog() {
-    final textController = TextEditingController();
-    showDialog(
+    showDialog<void>(
       context: context,
       builder: (dialogCtx) {
-        return AlertDialog(
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          title: const Row(
-            children: [
-              Text('🎙️ ', style: TextStyle(fontSize: 26)),
-              Expanded(
-                child: Text(
-                  'Nói đáp án (Mô phỏng AI)',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Bé hãy đọc hoặc nhập đáp án vào đây nhé:',
-                style: TextStyle(fontSize: 14),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: textController,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: 'Ví dụ: "dạ bằng 25 ạ" hoặc "con không biết"',
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _quickPhraseChip(textController, 'dạ bằng năm'),
-                  _quickPhraseChip(textController, 'mười lăm ạ'),
-                  _quickPhraseChip(textController, 'hai nhăm'),
-                  _quickPhraseChip(textController, 'hai mươi mốt'),
-                  _quickPhraseChip(textController, 'mười lăm ạ'),
-                  _quickPhraseChip(textController, 'con không biết'),
-                ],
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Hủy'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-              onPressed: () {
-                final text = textController.text.trim();
-                Navigator.pop(context);
-                final extraction = VietnameseNumberExtractor.extract(text);
+        return _VoiceSimulationDialog(
+          onSubmit: (text) {
+            final extraction = VietnameseNumberExtractor.extract(text);
 
-                if (extraction.isUnknown) {
-                  _setState(VoiceMicState.hintShown);
-                  _getAudioService()
-                      ?.speak('Không sao đâu bé nhé, cùng xem gợi ý nào!');
-                  widget.onHintRequested?.call(text);
-                  Future.delayed(const Duration(milliseconds: 2500), () {
-                    if (mounted) _setState(VoiceMicState.idle);
-                  });
-                } else if (extraction.isNumber && extraction.value != null) {
-                  widget.onAnswerDetected(extraction.value!, text);
-                } else {
-                  _setState(VoiceMicState.idle);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content:
-                          Text('Không tìm thấy số 0-99 trong câu: "$text"'),
-                      backgroundColor: AppColors.warning,
-                    ),
-                  );
-                }
-              },
-              child: const Text('Xác nhận'),
-            ),
-          ],
+            if (extraction.isUnknown) {
+              _triggerHint(text);
+            } else if (extraction.isNumber && extraction.value != null) {
+              widget.onStatusChanged?.call('Đã nhận diện: ${extraction.value}');
+              widget.onAnswerDetected(extraction.value!, text);
+            } else {
+              _setState(VoiceMicState.idle);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Không tìm thấy số 0-99 trong câu: "$text"'),
+                    backgroundColor: AppColors.warning,
+                  ),
+                );
+              }
+            }
+          },
         );
       },
-    );
-  }
-
-  Widget _quickPhraseChip(TextEditingController controller, String phrase) {
-    return ActionChip(
-      label: Text(phrase, style: const TextStyle(fontSize: 12)),
-      onPressed: () => controller.text = phrase,
-      backgroundColor: AppColors.cardBg,
     );
   }
 
@@ -386,6 +402,106 @@ class _VoiceAnswerMicButtonState extends State<VoiceAnswerMicButton>
           ),
         );
       },
+    );
+  }
+}
+
+class _VoiceSimulationDialog extends StatefulWidget {
+  final ValueChanged<String> onSubmit;
+
+  const _VoiceSimulationDialog({required this.onSubmit});
+
+  @override
+  State<_VoiceSimulationDialog> createState() => _VoiceSimulationDialogState();
+}
+
+class _VoiceSimulationDialogState extends State<_VoiceSimulationDialog> {
+  final TextEditingController _textController = TextEditingController();
+
+  @override
+  void dispose() {
+    _textController.dispose();
+    super.dispose();
+  }
+
+  Widget _quickPhraseChip(String phrase) {
+    return ActionChip(
+      label: Text(phrase, style: const TextStyle(fontSize: 12)),
+      onPressed: () => _textController.text = phrase,
+      backgroundColor: AppColors.cardBg,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      title: const Row(
+        children: [
+          Text('🎙️ ', style: TextStyle(fontSize: 26)),
+          Expanded(
+            child: Text(
+              'Nói đáp án (Mô phỏng AI)',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Bé hãy đọc hoặc nhập đáp án vào đây nhé:',
+            style: TextStyle(fontSize: 14),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _textController,
+            autofocus: true,
+            decoration: InputDecoration(
+              hintText: 'Ví dụ: "dạ bằng 25 ạ" hoặc "con không biết"',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _quickPhraseChip('dạ bằng năm'),
+              _quickPhraseChip('mười lăm ạ'),
+              _quickPhraseChip('hai nhăm'),
+              _quickPhraseChip('hai mươi mốt'),
+              _quickPhraseChip('hăm mốt'),
+              _quickPhraseChip('con không biết'),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          onPressed: () {
+            final text = _textController.text.trim();
+            Navigator.pop(context);
+            widget.onSubmit(text);
+          },
+          child: const Text('Xác nhận'),
+        ),
+      ],
     );
   }
 }

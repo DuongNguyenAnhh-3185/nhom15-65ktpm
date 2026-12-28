@@ -218,16 +218,21 @@ class AdaptiveDecision extends Equatable {
 /// - Cơ chế chống dao động (Hysteresis / Cooldown): Sau khi điều chỉnh cấp độ,
 ///   cửa sổ trượt được reset để trẻ tích lũy đủ 5 bài ở cấp độ mới trước khi đánh giá tiếp.
 /// - Quy tắc thăng cấp: accuracy >= 80% & avgResponseTimeMs < 2500ms
-///   -> Tăng độ khó (Finger Math) / Giảm thời gian chớp số (-200ms, sàn 300ms) (Flash Anzan)
+///   -> Tăng độ khó (Finger Math) / Giảm thời gian chớp số (-200ms, sàn 500ms) (Flash Anzan)
 /// - Quy tắc hạ cấp & hỗ trợ: accuracy < 50% hoặc avgResponseTimeMs > 6000ms
-///   -> Giảm độ khó (sàn 1) / Tăng thời gian chớp (+200ms) & Bật hướng dẫn thị phạm ngón tay (fingerGuideEnabled = true)
+///   -> Giảm độ khó (sàn 1) / Tăng thời gian chớp (+200ms, trần 2500ms) & Bật hướng dẫn thị phạm ngón tay (fingerGuideEnabled = true)
 /// - Giữ nguyên: Trường hợp còn lại.
+///
+/// Giới hạn bám sát báo cáo đồ án:
+/// - Tốc độ chớp số Flash Anzan nằm trong khoảng 0.5s – 2.5s (Mục 7.6).
+/// - Bộ sinh đề có 3 cấp độ (Mục 7.5). Màn hình nào chỉ hỗ trợ ít cấp hơn
+///   (ví dụ Luyện tập chỉ có Cấp 1–2) truyền [maxDifficulty] tương ứng.
 class AdaptiveLearningEngine {
   static const int defaultWindowSize = 5;
-  static const int minSpeedMs = 300;
+  static const int minSpeedMs = 500;
   static const int maxSpeedMs = 2500;
   static const int minLevel = 1;
-  static const int maxLevel = 4;
+  static const int maxLevel = 3;
   static const int speedStepMs = 200;
   static const int fastResponseThresholdMs = 2500;
   static const int slowResponseThresholdMs = 6000;
@@ -236,13 +241,18 @@ class AdaptiveLearningEngine {
 
   final int windowSize;
   final bool resetWindowOnAdaptation;
+
+  /// Cấp độ khó tối đa mà màn hình sử dụng engine hỗ trợ (mặc định 3 cấp).
+  final int maxDifficulty;
   AdaptiveState _state;
 
   AdaptiveLearningEngine({
     this.windowSize = defaultWindowSize,
     this.resetWindowOnAdaptation = true,
+    int maxDifficulty = maxLevel,
     AdaptiveState? initialState,
-  }) : _state = initialState ?? const AdaptiveState();
+  })  : maxDifficulty = max(minLevel, maxDifficulty),
+        _state = initialState ?? const AdaptiveState();
 
   AdaptiveState get state => _state;
   List<AttemptResult> get window => List.unmodifiable(_state.slidingWindow);
@@ -296,11 +306,11 @@ class AdaptiveLearningEngine {
     // QUY TẮC 1: Điều kiện Tăng độ khó (Thăng cấp)
     // accuracy >= 0.8 (tức đúng từ 4/5 câu trở lên) VÀ avgResponseTime < 2500 ms
     if (accuracy >= highAccuracyThreshold && avgTime < fastResponseThresholdMs) {
-      final newLevel = min(_state.currentDifficulty + 1, maxLevel);
+      final newLevel = min(_state.currentDifficulty + 1, maxDifficulty);
       final newSpeed =
           max(_state.flashDurationMs - speedStepMs, minSpeedMs);
       final reachedMax = attempt.mode == PracticeMode.fingerMath
-          ? _state.currentDifficulty >= maxLevel
+          ? _state.currentDifficulty >= maxDifficulty
           : _state.flashDurationMs <= minSpeedMs;
 
       final message = reachedMax
@@ -475,8 +485,8 @@ class AdaptiveLearningEngine {
     // 1. Tăng tốc độ & Tăng độ khó: accuracy >= 80% & thời gian < 2500ms
     if (accuracy >= 0.8 && avgTime < 2500) {
       final newSpeed =
-          (currentFlashSpeedMs - 200).clamp(500, maxSpeedMs);
-      final newLevel = min(currentLevel + 1, 3);
+          (currentFlashSpeedMs - speedStepMs).clamp(minSpeedMs, maxSpeedMs);
+      final newLevel = min(currentLevel + 1, maxLevel);
       return AdaptiveDecision(
         action: AdaptiveAction.speedUp,
         adaptationAction: AdaptationAction.levelUp,
@@ -494,8 +504,8 @@ class AdaptiveLearningEngine {
     // 2. Giảm độ khó & Bật thị phạm ngón tay: accuracy < 50% hoặc thời gian > 6000ms
     if (accuracy < 0.5 || avgTime > 6000) {
       final newSpeed =
-          (currentFlashSpeedMs + 200).clamp(500, maxSpeedMs);
-      final newLevel = max(currentLevel - 1, 1);
+          (currentFlashSpeedMs + speedStepMs).clamp(minSpeedMs, maxSpeedMs);
+      final newLevel = max(currentLevel - 1, minLevel);
       return AdaptiveDecision(
         action: AdaptiveAction.guideHighlight,
         adaptationAction: AdaptationAction.levelDown,

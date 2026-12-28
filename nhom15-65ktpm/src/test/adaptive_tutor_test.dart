@@ -311,11 +311,11 @@ void main() {
       expect(decision.message.contains('1000ms'), isTrue);
     });
 
-    test('TC_ENG_04: Giới hạn trần khi đạt maxLevel (4) và sàn minSpeedMs (300ms)', () {
+    test('TC_ENG_04: Giới hạn trần khi đạt maxLevel (3) và sàn minSpeedMs (500ms)', () {
       final engine = AdaptiveLearningEngine(
         initialState: const AdaptiveState(
-          currentDifficulty: 4, // Max level
-          flashDurationMs: 300, // Min speed
+          currentDifficulty: 3, // Max level (bộ sinh đề có 3 cấp độ)
+          flashDurationMs: 500, // Min speed (0.5 giây)
         ),
       );
 
@@ -329,8 +329,8 @@ void main() {
         );
       }
 
-      expect(engine.state.currentDifficulty, 4); // Không vượt quá 4
-      expect(engine.state.flashDurationMs, 300); // Không nhỏ hơn 300ms
+      expect(engine.state.currentDifficulty, 3); // Không vượt quá 3
+      expect(engine.state.flashDurationMs, 500); // Không nhỏ hơn 500ms
     });
 
     test('TC_ENG_05: Đủ 5 bài accuracy < 50% -> Hạ cấp (levelDown), level - 1 và bật hướng dẫn ngón tay (fingerGuide = true)', () {
@@ -548,6 +548,53 @@ void main() {
       // Hướng dẫn ngón tay bắt buộc phải được tắt
       expect(engine.state.isFingerGuideEnabled, isFalse);
       expect(engine.state.currentDifficulty, 3);
+    });
+
+    test('TC_ENG_13: Màn hình Luyện tập chỉ có 2 cấp -> maxDifficulty = 2 chặn trần cấp độ', () {
+      final engine = AdaptiveLearningEngine(
+        maxDifficulty: 2,
+        initialState: const AdaptiveState(currentDifficulty: 1),
+      );
+
+      // Đợt 1: 5 câu đúng nhanh -> Cấp 1 lên Cấp 2
+      for (int i = 0; i < 5; i++) {
+        engine.processAttempt(
+          AttemptResult(isCorrect: true, responseTimeMs: 1200),
+        );
+      }
+      expect(engine.state.currentDifficulty, 2);
+
+      // Đợt 2: tiếp tục 5 câu đúng nhanh -> vẫn giữ Cấp 2 (không vượt trần)
+      AdaptiveDecision? last;
+      for (int i = 0; i < 5; i++) {
+        last = engine.processAttempt(
+          AttemptResult(isCorrect: true, responseTimeMs: 1200),
+        );
+      }
+      expect(engine.state.currentDifficulty, 2);
+      expect(last!.recommendedLevel, 2);
+      expect(last.message.contains('tối đa'), isTrue);
+    });
+
+    test('TC_ENG_14: Flash Anzan thời gian chớp luôn nằm trong khoảng 500ms – 2500ms', () {
+      final engine = AdaptiveLearningEngine(
+        initialState: const AdaptiveState(flashDurationMs: 2400),
+      );
+
+      // Bé gặp khó liên tục 2 đợt -> +200ms mỗi đợt nhưng không vượt 2500ms
+      for (int round = 0; round < 2; round++) {
+        for (int i = 0; i < 5; i++) {
+          engine.processAttempt(
+            AttemptResult(
+              isCorrect: false,
+              responseTimeMs: 7000,
+              mode: PracticeMode.flashAnzan,
+            ),
+          );
+        }
+      }
+      expect(engine.state.flashDurationMs, 2500);
+      expect(engine.state.isFingerGuideEnabled, isTrue);
     });
   });
 
